@@ -608,7 +608,7 @@ export function buildGifts(rng: Rng): Built {
     ['#c8102e', '#e8c35a'], ['#1f6d3c', '#f5f1e6'], ['#f5f1e6', '#c8102e'], ['#2a4fb0', '#e8c35a'], ['#e8c35a', '#8f1424'],
   ]
   const spots: Array<[number, number, number]> = [
-    [0.32, 0.5, 0.13], [-0.3, 0.52, 0.11], [0.02, 0.7, 0.1], [0.58, 0.22, 0.09], [-0.16, 0.78, 0.075],
+    [-0.44, 0.88, 0.13], [0.02, 0.92, 0.12], [0.46, 0.86, 0.11], [0.24, 1.02, 0.09], [-0.2, 1.02, 0.075],
   ]
   spots.forEach(([x, z, s], i) => {
     const [box, ribbon] = pairs[(i + Math.floor(rng() * 5)) % pairs.length]!

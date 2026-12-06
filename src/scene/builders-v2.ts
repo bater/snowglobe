@@ -625,3 +625,102 @@ export function buildSleighRide(speed: number, rng: Rng, lib?: ModelLibrary, wit
     },
   }
 }
+
+// ───────────────────────── Penguin ─────────────────────────
+
+/** A chubby little penguin in a Santa hat that hops (with squash & stretch) and waves. */
+export function buildPenguin(): Built {
+  const root = new THREE.Group()
+  const bodyG = new THREE.Group() // squash/stretch pivot at the feet
+  root.add(bodyG)
+  const black = std('#2b2f3a', { roughness: 0.7 })
+  const white = std('#fbf8f2', { roughness: 0.8 })
+  const orange = std('#f29b38', { roughness: 0.6 })
+  const red = std('#c8423b', { roughness: 0.75 })
+
+  const body = mesh(new THREE.SphereGeometry(0.075, 20, 16), black, 0, 0.085, 0)
+  body.scale.set(0.95, 1.15, 0.9)
+  bodyG.add(body)
+  // White tummy pushed forward so it clearly shows on the front (front of body is at x ≈ 0.071).
+  const belly = mesh(new THREE.SphereGeometry(0.062, 18, 14), white, 0.034, 0.08, 0)
+  belly.scale.set(0.78, 1.08, 0.95)
+  bodyG.add(belly)
+  const head = mesh(new THREE.SphereGeometry(0.052, 18, 14), black, 0.005, 0.185, 0)
+  bodyG.add(head)
+  const face = mesh(new THREE.SphereGeometry(0.04, 16, 12), white, 0.02, 0.18, 0)
+  face.scale.set(0.8, 0.9, 1.05)
+  bodyG.add(face)
+  for (const z of [-0.017, 0.017]) {
+    bodyG.add(mesh(new THREE.SphereGeometry(0.0085, 8, 6), std('#1a1a20', { roughness: 0.3 }), 0.05, 0.19, z))
+    bodyG.add(mesh(new THREE.SphereGeometry(0.003, 6, 4), std('#ffffff'), 0.057, 0.193, z + 0.002))
+    bodyG.add(mesh(new THREE.SphereGeometry(0.008, 8, 6), std('#f4a6a6'), 0.045, 0.172, z * 1.7)) // rosy cheeks
+  }
+  const beak = mesh(new THREE.ConeGeometry(0.011, 0.028, 8), orange, 0.062, 0.176, 0)
+  beak.rotation.z = -Math.PI / 2
+  bodyG.add(beak)
+  // Scarf
+  const scarf = mesh(new THREE.TorusGeometry(0.045, 0.011, 8, 20), red, 0, 0.145, 0)
+  scarf.rotation.x = Math.PI / 2
+  bodyG.add(scarf)
+  const tailEnd = mesh(new THREE.BoxGeometry(0.018, 0.045, 0.012), red, -0.02, 0.12, 0.045)
+  tailEnd.rotation.x = 0.3
+  bodyG.add(tailEnd)
+  // Santa hat
+  const hat = new THREE.Group()
+  hat.position.set(-0.004, 0.225, 0)
+  hat.rotation.z = 0.25
+  hat.add(mesh(new THREE.TorusGeometry(0.04, 0.01, 8, 18), white).rotateX(Math.PI / 2))
+  hat.add(mesh(new THREE.ConeGeometry(0.04, 0.07, 14), red, -0.006, 0.034, 0))
+  hat.add(mesh(new THREE.SphereGeometry(0.011, 8, 6), white, -0.014, 0.07, 0))
+  bodyG.add(hat)
+  // Feet
+  for (const z of [-0.026, 0.026]) {
+    const foot = mesh(new THREE.SphereGeometry(0.02, 10, 6), orange, 0.03, 0.006, z)
+    foot.scale.set(1.4, 0.35, 0.9)
+    bodyG.add(foot) // feet hop with the body
+  }
+  // Flippers: a teardrop paddle (wide at the shoulder, tapering to a rounded tip), flat against the body,
+  // swept slightly back. Pivot at the shoulder; rotation.x swings it out sideways (sign depends on side).
+  const flipperGeo = new THREE.SphereGeometry(1, 14, 10)
+  const pos = flipperGeo.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i) // -1 (tip) .. 1 (shoulder)
+    const taper = 0.45 + 0.55 * ((y + 1) / 2)
+    pos.setX(i, pos.getX(i) * taper)
+  }
+  flipperGeo.computeVertexNormals()
+  const mkFlipper = (side: 1 | -1) => {
+    const pivot = new THREE.Group()
+    pivot.position.set(-0.006, 0.145, side * 0.062)
+    const f = mesh(flipperGeo, black, 0, -0.048, 0)
+    f.scale.set(0.026, 0.052, 0.009)
+    f.rotation.z = 0.18 // tip trails backwards a little
+    pivot.add(f)
+    bodyG.add(pivot)
+    return pivot
+  }
+  const left = mkFlipper(-1)
+  const right = mkFlipper(1)
+  // +z side opens outward with negative rotation.x, -z side with positive.
+  const OUT = 0.22
+  left.rotation.x = OUT
+  right.rotation.x = -OUT
+
+  root.scale.setScalar(1.25)
+  return {
+    object: root,
+    update: (t) => {
+      // hop: 0.9 s cycle — airborne arc, then a squashy landing
+      const cycle = (t * 1.1) % 1
+      const air = Math.sin(Math.min(1, cycle / 0.6) * Math.PI) // 0..1..0 over the first 60%
+      bodyG.position.y = air * 0.05
+      const land = cycle > 0.6 ? Math.sin(((cycle - 0.6) / 0.4) * Math.PI) : 0
+      const squash = 1 - land * 0.16 + air * 0.06
+      bodyG.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash))
+      // Right flipper raised out to the side and waving; left one flaps out a little on each hop.
+      right.rotation.x = -1.35 - Math.sin(t * 8) * 0.35
+      right.rotation.z = 0.25 + Math.sin(t * 8 + 0.6) * 0.12
+      left.rotation.x = OUT + air * 0.45
+    },
+  }
+}

@@ -22,6 +22,7 @@ const DEFAULTS: Record<AccessoryType, Accessory> = {
   cottage: { type: 'cottage' },
   'shooting-star': { type: 'shooting-star' },
   elves: { type: 'elves' },
+  penguin: { type: 'penguin' },
 }
 const items: Array<{ type: AccessoryType; label: () => string; icon: string }> = [
   { type: 'christmas-tree', label: () => t('tree'), icon: '🎄' },
@@ -35,6 +36,7 @@ const items: Array<{ type: AccessoryType; label: () => string; icon: string }> =
   { type: 'cottage', label: () => t('cottage'), icon: '🏠' },
   { type: 'shooting-star', label: () => t('shootingStar'), icon: '🌠' },
   { type: 'elves', label: () => t('elves'), icon: '🧝' },
+  { type: 'penguin', label: () => t('penguin'), icon: '🐧' },
 ]
 
 const acc = computed(() => cfg.value.scene.accessories)

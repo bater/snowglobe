@@ -12,7 +12,7 @@ import {
   decorateGlbTree, buildGifts, buildGlass, buildGround, buildReindeer, buildSanta, buildSnowman, buildTrain, buildTree,
   GROUND_Y, setLightBoost,
 } from './builders'
-import { buildCarousel, buildCottage, buildElves, buildShootingStar, buildSleighRide, glowWindows } from './builders-v2'
+import { buildCarousel, buildCottage, buildElves, buildPenguin, buildShootingStar, buildSleighRide, glowWindows } from './builders-v2'
 import { ModelLibrary } from './models'
 import { SnowSystem } from './snow'
 import { disposeObject, gradientTexture, mulberry32, type Built } from './util'
@@ -278,7 +278,45 @@ export class SnowglobeRenderer {
       place(c, nearTree ? 0.62 : 0.6, nearTree ? -0.58 : -0.52, -0.75)
       if (!g && nearTree) c.object.scale.setScalar(0.85)
     }
-    if (findAccessory(cfg, 'elves')) place(buildElves(), 0.48, 0.62, -0.4)
+    // ── Little characters: each gets a random free spot from the seed (⟳ Reshuffle = new seed), so a
+    // shared link always shows the same arrangement. Fixed claim order: toggling one doesn't move the rest.
+    // Front row (staggered x, so nobody hides behind anybody) + spots beside / behind the centerpiece.
+    const slots: Array<[number, number]> = [
+      [-0.66, 0.5], [-0.22, 0.62], [0.22, 0.62], [0.66, 0.5], [-0.92, -0.1], [0.92, -0.1],
+    ]
+    if (!backLeftTaken) slots.push([-0.62, -0.55])
+    if (!findAccessory(cfg, 'cottage')) slots.push([0.62, -0.55])
+    const srng = mulberry32(cfg.scene.seed + 11)
+    const shuffle = () => {
+      const o = [...slots]
+      for (let i = o.length - 1; i > 0; i--) {
+        const j = Math.floor(srng() * (i + 1))
+        ;[o[i], o[j]] = [o[j]!, o[i]!]
+      }
+      return o
+    }
+    // The camera looks in almost level, so two characters at a similar x overlap on screen: prefer a
+    // shuffle where the five spots in use are well spread out (deterministic: same seed → same pick).
+    const crowding = (o: Array<[number, number]>) => {
+      let n = 0
+      for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) if (Math.abs(o[i]![0] - o[j]![0]) < 0.28) n++
+      return n
+    }
+    let order = shuffle()
+    for (let k = 0; k < 40 && crowding(order) > 0; k++) {
+      const o = shuffle()
+      if (crowding(o) < crowding(order)) order = o
+    }
+    const spot = {} as Record<'snowman' | 'santa' | 'penguin' | 'elves' | 'reindeer', { x: number; z: number; rot: number; phase: number }>
+    for (const [i, k] of (['snowman', 'santa', 'penguin', 'elves', 'reindeer'] as const).entries()) {
+      const [x, z] = order[i]!
+      // Face roughly toward the viewer (models face +x; rotation.y = atan2(-dz, dx)), with a little wobble.
+      const rot = Math.atan2(-(4 - z), -x) + (srng() - 0.5) * 0.8
+      spot[k] = { x, z, rot, phase: srng() * 100 }
+    }
+    const at = (b: Built, k: keyof typeof spot) => place(b, spot[k].x, spot[k].z, spot[k].rot)
+    if (findAccessory(cfg, 'elves')) at(buildElves(), 'elves')
+    if (findAccessory(cfg, 'penguin')) at(buildPenguin(), 'penguin')
     if (findAccessory(cfg, 'shooting-star')) place(buildShootingStar(mulberry32(cfg.scene.seed + 9)), 0, 0)
     const train = findAccessory(cfg, 'train')
     const sleigh = findAccessory(cfg, 'sleigh')
@@ -291,27 +329,29 @@ export class SnowglobeRenderer {
       this.train = buildSleighRide(sleigh.speed, mulberry32(cfg.scene.seed + 10), lib, Boolean(findAccessory(cfg, 'santa')))
       place(this.train, 0, 0)
     }
-    if (findAccessory(cfg, 'santa') && !(sleigh && !train)) place(glb('santa', 0.5) ?? buildSanta(), -0.72, 0.32, -Math.PI / 2 + 0.5)
-    if (findAccessory(cfg, 'reindeer')) place(glb('reindeer', 0.44) ?? buildReindeer(), 0.74, 0.28, -2.21)
+    if (findAccessory(cfg, 'santa') && !(sleigh && !train)) at(glb('santa', 0.5) ?? buildSanta(), 'santa')
+    if (findAccessory(cfg, 'reindeer')) {
+      const g = glb('reindeer', 0.44)
+      at(idleReindeer(g ?? buildReindeer(), spot.reindeer.phase), 'reindeer')
+    }
     if (findAccessory(cfg, 'snowman')) {
       const g = glb('snowman', 0.46)
-      // v1 position (back-left) unless a second big piece took it — then front-left.
-      const [sx, sz, sr] = backLeftTaken ? [-0.84, -0.08, 0.2] : [-0.62, -0.5, 0.4]
-      if (g) place(g, sx, sz, -Math.PI / 2 + sr)
-      else {
+      // The procedural snowman faces +z; turn it so it faces +x like everything else.
+      const sm = g ?? (() => {
         const b = buildSnowman()
-        const wrap = new THREE.Group()
-        wrap.add(b.object)
-        wrap.rotation.y = sr
-        place({ object: wrap }, sx, sz)
-      }
+        const w = new THREE.Group()
+        w.add(b.object)
+        w.rotation.y = Math.PI / 2
+        return { object: w }
+      })()
+      at(idleSway(sm, spot.snowman.phase), 'snowman')
     }
     if (findAccessory(cfg, 'gift-box')) {
       const sample = lib?.instance('gift', 1)
       if (sample) {
         disposeObject(sample)
         const g = new THREE.Group()
-        for (const [x, z, s] of [[0.32, 0.5, 0.15], [-0.3, 0.52, 0.13], [0.02, 0.7, 0.11], [0.58, 0.22, 0.1]] as const) {
+        for (const [x, z, s] of [[-0.44, 0.88, 0.13], [0.02, 0.92, 0.15], [0.46, 0.86, 0.12], [0.24, 1.02, 0.1]] as const) {
           const m = lib!.instance('gift', s)!
           m.position.set(x, 0, z)
           m.rotation.y = rng() * Math.PI
@@ -441,5 +481,51 @@ export class SnowglobeRenderer {
     disposeObject(this.scene)
     this.renderer.dispose()
     this.canvas.remove()
+  }
+}
+
+
+/** Snowman idle: rocks gently side to side on its round bottom (pivot at the base, forward = +x). */
+function idleSway(b: Built, phase: number): Built {
+  const pivot = new THREE.Group()
+  pivot.add(b.object)
+  const inner = b.update
+  return {
+    ...b,
+    object: pivot,
+    update: (t, dt) => {
+      inner?.(t, dt)
+      const u = t + phase
+      pivot.rotation.x = Math.sin(u * 1.6) * 0.09 // side to side
+      pivot.rotation.z = Math.sin(u * 0.8 + 1) * 0.02
+    },
+  }
+}
+
+/** Reindeer idle: slow breathing, and every few seconds it lifts its head (whole body tips up from the hind legs). */
+function idleReindeer(b: Built, phase: number): Built {
+  b.object.updateMatrixWorld(true)
+  const box = new THREE.Box3().setFromObject(b.object)
+  const rear = box.min.x // forward = +x, so the hind legs are at min x
+  const pivot = new THREE.Group() // sits at the hind feet
+  pivot.position.x = rear
+  b.object.position.x -= rear
+  pivot.add(b.object)
+  const outer = new THREE.Group()
+  outer.add(pivot)
+  const inner = b.update
+  return {
+    ...b,
+    object: outer,
+    update: (t, dt) => {
+      inner?.(t, dt)
+      const u = t + phase
+      const breath = Math.sin(u * 2.1) * 0.5 + 0.5
+      pivot.scale.set(1, 1 + breath * 0.025, 1 + breath * 0.035) // chest rises and widens
+      // Look-up: ease in, hold, ease out, once every ~7 s.
+      const c = (u % 7) / 7
+      const lift = c < 0.55 ? 0 : Math.sin(((c - 0.55) / 0.45) * Math.PI) ** 2
+      pivot.rotation.z = lift * 0.035 // small enough that the front hooves stay planted
+    },
   }
 }
