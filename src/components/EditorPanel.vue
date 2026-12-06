@@ -1,0 +1,142 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { TRACKS } from '../audio/tracks'
+import { t } from '../i18n'
+import { type Accessory, type AccessoryType, type SceneConfig } from '../schema/scene'
+import type { Quality } from '../scene/renderer'
+
+const cfg = defineModel<SceneConfig>({ required: true })
+const quality = defineModel<Quality>('quality', { required: true })
+defineProps<{ open: boolean; busy: boolean; lastLink: string }>()
+defineEmits<{ toggle: []; share: []; preview: []; copyJson: [] }>()
+
+const DEFAULTS: Record<AccessoryType, Accessory> = {
+  'christmas-tree': { type: 'christmas-tree', variant: 'classic' },
+  train: { type: 'train', variant: 'steam-red', speed: 1 },
+  santa: { type: 'santa' },
+  reindeer: { type: 'reindeer' },
+  'gift-box': { type: 'gift-box' },
+  snowman: { type: 'snowman' },
+}
+const items: Array<{ type: AccessoryType; label: () => string; icon: string }> = [
+  { type: 'christmas-tree', label: () => t('tree'), icon: '🎄' },
+  { type: 'train', label: () => t('train'), icon: '🚂' },
+  { type: 'santa', label: () => t('santa'), icon: '🎅' },
+  { type: 'reindeer', label: () => t('reindeer'), icon: '🦌' },
+  { type: 'gift-box', label: () => t('gifts'), icon: '🎁' },
+  { type: 'snowman', label: () => t('snowman'), icon: '⛄' },
+]
+
+const acc = computed(() => cfg.value.scene.accessories)
+const has = (type: AccessoryType) => acc.value.some((a) => a.type === type)
+function toggle(type: AccessoryType) {
+  const list = cfg.value.scene.accessories
+  cfg.value.scene.accessories = has(type) ? list.filter((a) => a.type !== type) : [...list, structuredClone(DEFAULTS[type])]
+}
+const tree = computed(() => acc.value.find((a) => a.type === 'christmas-tree') as Extract<Accessory, { type: 'christmas-tree' }> | undefined)
+const train = computed(() => acc.value.find((a) => a.type === 'train') as Extract<Accessory, { type: 'train' }> | undefined)
+
+const reshuffle = () => (cfg.value.scene.seed = Math.floor(Math.random() * 2 ** 31))
+</script>
+
+<template>
+  <aside class="panel" :class="{ open }">
+    <button class="panel-handle" @click="$emit('toggle')">
+      <span class="grip" />
+      <span>{{ open ? '▾' : '▴' }} Snowglobe <em>Studio</em></span>
+    </button>
+    <div class="panel-body">
+      <section>
+        <h3>{{ t('globe') }}</h3>
+        <div class="seg">
+          <button v-for="s in ['small', 'medium', 'large'] as const" :key="s" :class="{ on: cfg.scene.globe.size === s }" @click="cfg.scene.globe.size = s">{{ t(s) }}</button>
+        </div>
+        <div class="seg">
+          <button :class="{ on: cfg.scene.environment.lighting === 'day' }" @click="cfg.scene.environment.lighting = 'day'">☀︎ {{ t('day') }}</button>
+          <button :class="{ on: cfg.scene.environment.lighting === 'winter-night' }" @click="cfg.scene.environment.lighting = 'winter-night'">☾ {{ t('night') }}</button>
+        </div>
+        <label class="row">
+          <span>{{ t('snow') }}</span>
+          <input v-model.number="cfg.scene.environment.snowIntensity" type="range" min="0" max="1" step="0.05" />
+          <output>{{ Math.round(cfg.scene.environment.snowIntensity * 100) }}%</output>
+        </label>
+      </section>
+
+      <section>
+        <h3>{{ t('base') }}</h3>
+        <div class="swatches">
+          <button v-for="b in ['wood', 'red', 'gold'] as const" :key="b" :class="['sw', b, { on: cfg.scene.base.style === b }]" :title="t(b)" @click="cfg.scene.base.style = b">
+            <i /> {{ t(b) }}
+          </button>
+        </div>
+        <label class="field">
+          <span>{{ t('engraving') }}</span>
+          <input v-model="cfg.scene.base.engraving" maxlength="32" />
+        </label>
+      </section>
+
+      <section>
+        <h3>{{ t('scene') }} <button class="link" @click="reshuffle">⟳ {{ t('reshuffle') }}</button></h3>
+        <div class="toggles">
+          <button v-for="it in items" :key="it.type" :class="{ on: has(it.type) }" @click="toggle(it.type)">
+            <span class="ico">{{ it.icon }}</span>{{ it.label() }}
+          </button>
+        </div>
+        <div v-if="tree" class="seg small">
+          <button v-for="v in ['classic', 'snowy', 'pine'] as const" :key="v" :class="{ on: tree.variant === v }" @click="tree.variant = v">{{ t(v) }}</button>
+        </div>
+        <template v-if="train">
+          <div class="seg small">
+            <button :class="{ on: train.variant === 'steam-red' }" @click="train.variant = 'steam-red'">🔴 Red</button>
+            <button :class="{ on: train.variant === 'steam-green' }" @click="train.variant = 'steam-green'">🟢 Green</button>
+          </div>
+          <label class="row">
+            <span>{{ t('trainSpeed') }}</span>
+            <input v-model.number="train.speed" type="range" min="0.2" max="3" step="0.1" />
+            <output>{{ train.speed.toFixed(1) }}×</output>
+          </label>
+        </template>
+      </section>
+
+      <section>
+        <h3>{{ t('music') }}</h3>
+        <select v-model="cfg.music.trackId" class="select">
+          <option v-for="tr in TRACKS" :key="tr.id" :value="tr.id">{{ tr.title }}</option>
+        </select>
+        <label class="row">
+          <span>{{ t('volume') }}</span>
+          <input v-model.number="cfg.music.volume" type="range" min="0" max="1" step="0.05" />
+          <output>{{ Math.round(cfg.music.volume * 100) }}</output>
+        </label>
+      </section>
+
+      <section>
+        <h3>{{ t('greeting') }}</h3>
+        <div class="two">
+          <label class="field"><span>{{ t('to') }}</span><input v-model="cfg.greeting.to" maxlength="40" /></label>
+          <label class="field"><span>{{ t('from') }}</span><input v-model="cfg.greeting.from" maxlength="40" /></label>
+        </div>
+        <label class="field">
+          <span>{{ t('message') }} <small>{{ cfg.greeting.message.length }}/280</small></span>
+          <textarea v-model="cfg.greeting.message" maxlength="280" rows="3" />
+        </label>
+      </section>
+
+      <section class="actions">
+        <button class="primary big" :disabled="busy" @click="$emit('share')">🎁 {{ busy ? t('sharing') : t('share') }}</button>
+        <input v-if="lastLink" class="link-out" :value="lastLink" readonly @focus="($event.target as HTMLInputElement).select()" />
+        <div class="two">
+          <button @click="$emit('preview')">👀 {{ t('preview') }}</button>
+          <button @click="$emit('copyJson')">{ } {{ t('copyJson') }}</button>
+        </div>
+        <label class="row">
+          <span>{{ t('quality') }}</span>
+          <div class="seg small grow">
+            <button :class="{ on: quality === 'high' }" @click="quality = 'high'">{{ t('high') }}</button>
+            <button :class="{ on: quality === 'performance' }" @click="quality = 'performance'">{{ t('performance') }}</button>
+          </div>
+        </label>
+      </section>
+    </div>
+  </aside>
+</template>

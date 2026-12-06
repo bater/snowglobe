@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest'
+import { defaultConfig, parseConfig } from './scene'
+
+describe('scene schema', () => {
+  it('accepts the default config', () => {
+    expect(parseConfig(defaultConfig())).toEqual(defaultConfig())
+  })
+  it('rejects unknown track, bad ranges, duplicates and future versions', () => {
+    const bad = (mut: (c: ReturnType<typeof defaultConfig>) => void) => {
+      const c = defaultConfig()
+      mut(c)
+      return parseConfig(c)
+    }
+    expect(bad((c) => ((c.music as { trackId: string }).trackId = 'nope'))).toBeNull()
+    expect(bad((c) => (c.scene.environment.snowIntensity = 2))).toBeNull()
+    expect(bad((c) => c.scene.accessories.push({ type: 'santa' }, { type: 'santa' }))).toBeNull()
+    expect(bad((c) => ((c as { schemaVersion: number }).schemaVersion = 2))).toBeNull()
+  })
+  it('drops accessory types from newer builds instead of failing', () => {
+    const c = defaultConfig() as unknown as { scene: { accessories: unknown[] } }
+    c.scene.accessories.push({ type: 'unicorn' })
+    expect(parseConfig(c)?.scene.accessories.map((a) => a.type)).not.toContain('unicorn')
+  })
+  it('sanitizes greeting text', () => {
+    const c = defaultConfig()
+    c.greeting.to = 'Mei\u0000\u0007'
+    c.greeting.message = 'Hi\nthere' + 'x'.repeat(400)
+    const out = parseConfig(c)!
+    expect(out.greeting.to).toBe('Mei')
+    expect(out.greeting.message.startsWith('Hi\nthere')).toBe(true)
+    expect(out.greeting.message.length).toBe(280)
+  })
+})

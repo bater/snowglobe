@@ -1,0 +1,44 @@
+{
+  "reindeer": {
+    "file": "reindeer.glb",
+    "forward": "+z",
+    "license": "CC0-1.0",
+    "author": "Kenney",
+    "source": "https://kenney.nl/assets/holiday-kit"
+  },
+  "christmas-tree": {
+    "file": "christmas-tree.glb",
+    "forward": "+z",
+    "license": "CC0-1.0",
+    "author": "Kenney",
+    "source": "https://kenney.nl/assets/holiday-kit"
+  },
+  "snowman": {
+    "file": "snowman.glb",
+    "forward": "+z",
+    "license": "CC0-1.0",
+    "author": "Kenney",
+    "source": "https://kenney.nl/assets/holiday-kit"
+  },
+  "gift": {
+    "file": "gift.glb",
+    "forward": "+z",
+    "license": "CC0-1.0",
+    "author": "Kenney",
+    "source": "https://kenney.nl/assets/holiday-kit"
+  },
+  "train-engine": {
+    "file": "train-engine.glb",
+    "forward": "+x",
+    "license": "CC0-1.0",
+    "author": "Kenney",
+    "source": "https://kenney.nl/assets/holiday-kit"
+  },
+  "train-car": {
+    "file": "train-car.glb",
+    "forward": "+x",
+    "license": "CC0-1.0",
+    "author": "Kenney",
+    "source": "https://kenney.nl/assets/holiday-kit"
+  }
+}

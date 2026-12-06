@@ -1,0 +1,407 @@
+/**
+ * Three.js renderer: rebuilds a scene from a SceneConfig. Three.js objects are never
+ * application state — everything here can be thrown away and recreated from JSON.
+ */
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { findAccessory, type SceneConfig } from '../schema/scene'
+import {
+  buildPlaque,
+  buildBase, buildGifts, buildGlass, buildGround, buildReindeer, buildSanta, buildSnowman, buildTrain, buildTree,
+  GROUND_Y, setLightBoost,
+} from './builders'
+import { ModelLibrary } from './models'
+import { SnowSystem } from './snow'
+import { disposeObject, gradientTexture, mulberry32, type Built } from './util'
+
+export type Quality = 'high' | 'performance'
+export interface RendererOptions {
+  quality: Quality
+  /** Freeze time for deterministic screenshots (visual regression). */
+  fixedTime?: number
+  autoRotate?: boolean
+}
+
+const SIZE_SCALE = { small: 0.82, medium: 1, large: 1.14 } as const
+const HOME = new THREE.Vector3(0, 0.9, 9.2)
+const CAM_TARGET = new THREE.Vector3(0, -0.35, 0)
+const TARGET_MIN = new THREE.Vector3(-1.6, -2.2, -1.6)
+const TARGET_MAX = new THREE.Vector3(1.6, 1.6, 1.6)
+
+export class SnowglobeRenderer {
+  readonly canvas: HTMLCanvasElement
+  private renderer: THREE.WebGLRenderer
+  private scene = new THREE.Scene()
+  private camera = new THREE.PerspectiveCamera(32, 1, 0.1, 200)
+  private controls: OrbitControls
+  private root = new THREE.Group()
+  private glass: THREE.Mesh | null = null
+  private ground: THREE.Group | null = null
+  private base: THREE.Group | null = null
+  private content = new THREE.Group()
+  private built: Built[] = []
+  private snow: SnowSystem | null = null
+  private stars: THREE.Points
+  private hemi = new THREE.HemisphereLight()
+  private key = new THREE.DirectionalLight()
+  private warm = new THREE.PointLight('#ffb366', 0, 4.5, 1.6)
+  private rim = new THREE.SpotLight('#ffd9a0', 0, 12, 0.5, 0.8)
+  private keys: Record<string, string> = {}
+  private cfg: SceneConfig | null = null
+  private models = new ModelLibrary()
+  private modelsReady = false
+  private modelsSettled = false
+  private plaque: THREE.Group | null = null
+  private train: Built | null = null
+  private time = 0
+  private last = performance.now()
+  private fly: { t: number; from: THREE.Vector3; to: THREE.Vector3 } | null = null
+  private ro: ResizeObserver
+  private bgDay = gradientTexture('#a9c8e8', '#eadfd2', '#f5ead8')
+  private bgNight = gradientTexture('#050a1c', '#16224a', '#2c2a4a')
+  private notePulse = 0
+
+  constructor(private container: HTMLElement, private opts: RendererOptions) {
+    const r = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: opts.fixedTime !== undefined })
+    r.toneMapping = THREE.ACESFilmicToneMapping
+    r.outputColorSpace = THREE.SRGBColorSpace
+    r.shadowMap.type = THREE.PCFShadowMap
+    this.renderer = r
+    this.canvas = r.domElement
+    container.appendChild(this.canvas)
+
+    this.buildEnvironment()
+    // iOS drops the GL context when backgrounded; the PMREM env target isn't restored automatically.
+    this.canvas.addEventListener('webglcontextlost', (e) => e.preventDefault())
+    this.canvas.addEventListener('webglcontextrestored', () => this.buildEnvironment())
+    // Turn the studio light boxes so their reflections sit on the glass rim, not over the tree.
+    this.scene.environmentRotation.set(0.5, 2.3, 0)
+
+    this.camera.position.set(0, 0.9, 9.2)
+    this.controls = new OrbitControls(this.camera, this.canvas)
+    this.controls.target.copy(CAM_TARGET)
+    this.controls.enableDamping = true
+    // Desktop: drag = orbit, wheel = zoom toward cursor, right-drag = pan.
+    // Touch: one finger = orbit, pinch = zoom, two-finger drag = pan.
+    this.controls.enablePan = true
+    this.controls.screenSpacePanning = true
+    this.controls.zoomToCursor = true
+    this.controls.zoomSpeed = 0.9
+    this.controls.rotateSpeed = 0.7
+    this.controls.minDistance = 1.6
+    this.controls.maxDistance = 13
+    this.controls.minPolarAngle = 0.35
+    this.controls.maxPolarAngle = 1.72
+    this.controls.autoRotateSpeed = 0.6
+    this.controls.autoRotate = opts.autoRotate ?? true
+    this.controls.addEventListener('start', () => (this.controls.autoRotate = false))
+
+    this.key.position.set(4, 7, 4)
+    this.key.shadow.mapSize.set(1024, 1024)
+    const sc = this.key.shadow.camera
+    sc.left = sc.bottom = -2.4
+    sc.right = sc.top = 2.4
+    sc.near = 1
+    sc.far = 20
+    this.key.shadow.bias = -0.0008
+    this.key.shadow.normalBias = 0.02
+    this.warm.position.set(0.3, -0.1, 1.1)
+    this.rim.position.set(-3, 5, -4)
+    this.rim.target.position.set(0, -1, 0)
+    this.scene.add(this.hemi, this.key, this.warm, this.rim, this.rim.target, this.root)
+    this.content.position.y = GROUND_Y
+    this.root.add(this.content)
+
+    // Night sky stars
+    const rng = mulberry32(7)
+    const sp = new Float32Array(600 * 3)
+    for (let i = 0; i < 600; i++) {
+      const th = rng() * Math.PI * 2
+      const ph = Math.acos(rng() * 0.9)
+      sp.set([Math.sin(ph) * Math.cos(th) * 60, Math.cos(ph) * 60 - 8, Math.sin(ph) * Math.sin(th) * 60], i * 3)
+    }
+    const sg = new THREE.BufferGeometry()
+    sg.setAttribute('position', new THREE.BufferAttribute(sp, 3))
+    this.stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: '#dfe8ff', size: 0.18, sizeAttenuation: true, transparent: true, opacity: 0.8 }))
+    this.scene.add(this.stars)
+
+    this.ro = new ResizeObserver(() => this.resize())
+    this.ro.observe(container)
+    this.resize()
+
+    void this.models.load().then((ok) => {
+      this.modelsSettled = true
+      if (ok) {
+        this.modelsReady = true
+        delete this.keys.content
+      }
+      if (this.cfg && (ok || this.opts.fixedTime !== undefined)) this.apply(this.cfg)
+    })
+
+    if (opts.fixedTime === undefined) r.setAnimationLoop(() => this.frame())
+  }
+
+  private buildEnvironment() {
+    const pmrem = new THREE.PMREMGenerator(this.renderer)
+    this.scene.environment?.dispose()
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    pmrem.dispose()
+  }
+
+  setQuality(q: Quality) {
+    if (q === this.opts.quality) return
+    this.opts.quality = q
+    this.keys = {}
+    if (this.cfg) this.apply(this.cfg)
+    this.resize()
+  }
+
+  /** Rebuild only the parts of the scene whose config changed. */
+  apply(cfg: SceneConfig) {
+    this.cfg = cfg
+    const s = cfg.scene
+    const q = this.opts.quality
+    const changed = (k: string, v: unknown) => {
+      const j = JSON.stringify(v)
+      if (this.keys[k] === j) return false
+      this.keys[k] = j
+      return true
+    }
+
+    this.renderer.shadowMap.enabled = q === 'high'
+    this.key.castShadow = q === 'high'
+
+    if (changed('glass', q)) {
+      if (this.glass) this.swap(this.glass, null)
+      this.glass = buildGlass(q)
+      this.root.add(this.glass)
+    }
+    if (changed('ground', s.seed)) {
+      if (this.ground) this.swap(this.ground, null)
+      this.ground = buildGround(mulberry32(s.seed + 1))
+      this.root.add(this.ground)
+    }
+    if (changed('base', [s.base.style, s.seed])) {
+      if (this.base) this.swap(this.base, null)
+      this.base = buildBase(s.base, mulberry32(s.seed + 2))
+      this.scene.add(this.base)
+      delete this.keys.plaque
+    }
+    if (changed('plaque', [s.base.engraving, s.base.style])) {
+      if (this.plaque) this.swap(this.plaque, null)
+      this.plaque = buildPlaque(s.base)
+      this.scene.add(this.plaque)
+    }
+    if (changed('size', s.globe.size)) {
+      const k = SIZE_SCALE[s.globe.size]
+      // Scale glass + contents; base stays put, so lift the globe to sit on it.
+      this.root.scale.setScalar(k)
+      this.root.position.y = -1.5 * (1 - k)
+      // Dolly so bigger globes still fit the frame.
+      const d = HOME.length() * (0.15 + 0.85 * k) * (k > 1 ? 1.08 : 1)
+      this.home.setLength(d)
+      const off = this.camera.position.clone().sub(this.controls.target)
+      off.setLength(off.length() * (d / this.homeDist))
+      this.camera.position.copy(this.controls.target).add(off)
+      this.homeDist = d
+    }
+    // Train speed is applied live (no rebuild, no recompiling shaders, no teleporting train).
+    const structure = s.accessories.map((a) => (a.type === 'train' ? { ...a, speed: 0 } : a))
+    if (changed('content', [structure, s.seed, this.modelsReady])) this.buildContent(cfg)
+    const tr = findAccessory(cfg, 'train')
+    if (tr) this.train?.setSpeed?.(tr.speed)
+    if (changed('snow', [s.environment.snowIntensity, s.seed, q])) {
+      if (this.snow) this.swap(this.snow.points, null)
+      const n = Math.round(s.environment.snowIntensity * (q === 'high' ? 1400 : 800))
+      this.snow = n > 0 ? new SnowSystem(n, mulberry32(s.seed + 3)) : null
+      if (this.snow) this.root.add(this.snow.points)
+    }
+    if (changed('light', s.environment.lighting)) this.applyLighting(s.environment.lighting)
+
+    if (this.opts.fixedTime !== undefined) this.renderFixed(this.opts.fixedTime)
+  }
+
+  private swap(old: THREE.Object3D, parent: THREE.Object3D | null) {
+    old.parent?.remove(old)
+    disposeObject(old)
+    if (parent) parent.add(old)
+  }
+
+  private buildContent(cfg: SceneConfig) {
+    for (const c of [...this.content.children]) this.swap(c, null)
+    this.built = []
+    this.train = null
+    const rng = mulberry32(cfg.scene.seed)
+    const lib = this.modelsReady ? this.models : undefined
+    const place = (b: Built, x: number, z: number, rotY = 0) => {
+      b.object.position.set(x, 0, z)
+      b.object.rotation.y = rotY
+      b.object.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = !o.userData.noShadow
+      })
+      this.content.add(b.object)
+      this.built.push(b)
+    }
+    const glb = (key: Parameters<ModelLibrary['instance']>[0], size: number, anim?: Built['update']): Built | null => {
+      const m = lib?.instance(key, size)
+      return m ? { object: m, update: anim } : null
+    }
+
+    const tree = findAccessory(cfg, 'christmas-tree')
+    if (tree) place(glb('christmas-tree', 1.7) ?? buildTree(tree.variant, rng), 0, 0, rng() * Math.PI)
+    const train = findAccessory(cfg, 'train')
+    if (train) {
+      this.train = buildTrain(train.variant, train.speed, rng, lib)
+      place(this.train, 0, 0)
+    }
+    if (findAccessory(cfg, 'santa')) place(glb('santa', 0.5) ?? buildSanta(), -0.72, 0.32, -Math.PI / 2 + 0.5)
+    if (findAccessory(cfg, 'reindeer')) place(glb('reindeer', 0.44) ?? buildReindeer(), 0.74, 0.28, -2.21)
+    if (findAccessory(cfg, 'snowman')) {
+      const g = glb('snowman', 0.46)
+      if (g) place(g, -0.62, -0.5, -Math.PI / 2 + 0.4)
+      else {
+        const b = buildSnowman()
+        const wrap = new THREE.Group()
+        wrap.add(b.object)
+        wrap.rotation.y = 0.4
+        place({ object: wrap }, -0.62, -0.5)
+      }
+    }
+    if (findAccessory(cfg, 'gift-box')) {
+      const sample = lib?.instance('gift', 1)
+      if (sample) {
+        disposeObject(sample)
+        const g = new THREE.Group()
+        for (const [x, z, s] of [[0.32, 0.5, 0.15], [-0.3, 0.52, 0.13], [0.02, 0.7, 0.11], [0.58, 0.22, 0.1]] as const) {
+          const m = lib!.instance('gift', s)!
+          m.position.set(x, 0, z)
+          m.rotation.y = rng() * Math.PI
+          g.add(m)
+        }
+        place({ object: g }, 0, 0)
+      } else place(buildGifts(rng), 0, 0)
+    }
+  }
+
+  private applyLighting(mode: SceneConfig['scene']['environment']['lighting']) {
+    const night = mode === 'winter-night'
+    this.scene.background = night ? this.bgNight : this.bgDay
+    this.stars.visible = night
+    this.hemi.color.set(night ? '#4a5d9a' : '#e3f0ff')
+    this.hemi.groundColor.set(night ? '#140f1e' : '#f1e3cf')
+    this.hemi.intensity = night ? 0.35 : 1.1
+    this.key.color.set(night ? '#a9bdff' : '#fff0d4')
+    this.key.intensity = night ? 0.7 : 2.4
+    this.warm.intensity = night ? 2.6 : 0.6
+    this.rim.intensity = night ? 40 : 15
+    this.scene.environmentIntensity = night ? 0.35 : 0.6
+    this.renderer.toneMappingExposure = night ? 1.15 : 1.0
+    setLightBoost(night ? 2.2 : 0.7)
+  }
+
+  /** Called on each music note: fairy lights flash, warm light breathes. */
+  pulse() {
+    this.notePulse = 1
+    for (const b of this.built) b.pulse?.()
+  }
+
+  shake(strength = 1) {
+    this.snow?.shake(strength)
+  }
+
+  /** Return to the default framing (smoothly). */
+  resetView() {
+    this.controls.target.copy(CAM_TARGET)
+    this.fly = { t: 0, from: this.camera.position.clone(), to: this.home.clone() }
+  }
+
+  /** Cinematic camera move used when a recipient opens the gift. */
+  flyIn() {
+    const to = this.home.clone()
+    const from = new THREE.Vector3(0, 6, 15)
+    this.camera.position.copy(from)
+    this.fly = { t: 0, from, to }
+  }
+
+  private frame() {
+    const now = performance.now()
+    const dt = Math.min(0.05, (now - this.last) / 1000)
+    this.last = now
+    this.time += dt
+    this.step(this.time, dt)
+    if (this.fly) {
+      this.fly.t = Math.min(1, this.fly.t + dt / 3)
+      const e = 1 - (1 - this.fly.t) ** 3
+      this.camera.position.lerpVectors(this.fly.from, this.fly.to, e)
+      if (this.fly.t >= 1) this.fly = null
+    }
+    this.controls.target.clamp(TARGET_MIN, TARGET_MAX)
+    this.controls.update(dt)
+    this.renderer.render(this.scene, this.camera)
+  }
+
+  private step(t: number, dt: number) {
+    for (const b of this.built) b.update?.(t, dt)
+    this.snow?.update(t, dt)
+    this.notePulse = Math.max(0, this.notePulse - dt * 2.5)
+    const night = this.keys.light?.includes('night')
+    this.warm.intensity = (night ? 2.6 : 0.6) + this.notePulse * (night ? 2.5 : 0.8)
+  }
+
+  private renderFixed(t: number) {
+    const cfg = this.cfg
+    if (!cfg) return
+    // Rebuild all animated state, then simulate from 0 — the frame depends only on (config, t).
+    this.buildContent(cfg)
+    if (this.snow) this.swap(this.snow.points, null)
+    const n = Math.round(cfg.scene.environment.snowIntensity * (this.opts.quality === 'high' ? 1400 : 800))
+    this.snow = n > 0 ? new SnowSystem(n, mulberry32(cfg.scene.seed + 3)) : null
+    if (this.snow) this.root.add(this.snow.points)
+    const dt = 1 / 60
+    for (let s = 0; s * dt < t; s++) this.step(s * dt, dt)
+    this.controls.update()
+    this.renderer.render(this.scene, this.camera)
+    // Ready only once GLB models have loaded (or failed), so captures never show fallbacks mid-swap.
+    if (this.modelsSettled) (window as unknown as { __SNOWGLOBE_READY?: boolean }).__SNOWGLOBE_READY = true
+  }
+
+  private home = HOME.clone()
+  private homeDist = HOME.length()
+  private inset = { right: 0, bottom: 0, left: 0 }
+  /** Keep the globe centered in the area not covered by UI panels (px). */
+  setInsets(right: number, bottom: number, left = 0) {
+    this.inset = { right, bottom, left }
+    this.resize()
+  }
+
+  private resize() {
+    const w = this.container.clientWidth || 1
+    const h = this.container.clientHeight || 1
+    const { right, bottom, left } = this.inset
+    const fw = w + right + left
+    const fh = h + bottom
+    if (right || bottom || left) this.camera.setViewOffset(fw, fh, right, bottom, w, h)
+    else this.camera.clearViewOffset()
+    const cap = this.opts.quality === 'high' ? 2 : 1.25
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, cap))
+    this.renderer.setSize(w, h, false)
+    this.camera.aspect = fw / fh
+    // Keep the whole globe in frame on tall phones.
+    // Vertical FOV, widened on narrow screens so the globe (≈28° wide) always fits horizontally.
+    const a = fw / fh
+    const fitH = (2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(15)) / a) * 180) / Math.PI
+    this.camera.fov = Math.max(32, fitH)
+    this.camera.updateProjectionMatrix()
+    if (this.opts.fixedTime !== undefined && this.cfg) this.renderer.render(this.scene, this.camera)
+  }
+
+  dispose() {
+    this.renderer.setAnimationLoop(null)
+    this.ro.disconnect()
+    this.controls.dispose()
+    disposeObject(this.scene)
+    this.renderer.dispose()
+    this.canvas.remove()
+  }
+}

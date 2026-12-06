@@ -1,0 +1,140 @@
+import * as THREE from 'three'
+
+/** Deterministic PRNG so a seed reproduces the same scene on every device. */
+export function mulberry32(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+export type Rng = () => number
+
+export interface Built {
+  object: THREE.Object3D
+  update?: (t: number, dt: number) => void
+  /** Called on each music note, to sync lights with the melody. */
+  pulse?: () => void
+  /** Live parameter change without a rebuild (train speed slider). */
+  setSpeed?: (speed: number) => void
+}
+
+/**
+ * Default "handcrafted" material: non-metal surfaces get a soft fabric sheen so figures read
+ * like felt / wool toys; metals stay crisp (ornaments, trims).
+ */
+export function std(color: THREE.ColorRepresentation, o: THREE.MeshPhysicalMaterialParameters = {}) {
+  const metal = (o.metalness ?? 0) > 0.3 || o.emissive !== undefined || o.transparent
+  return new THREE.MeshPhysicalMaterial({
+    color,
+    roughness: 0.78,
+    metalness: 0,
+    ...(metal ? {} : { sheen: 0.8, sheenRoughness: 0.7, sheenColor: new THREE.Color('#fff6ea') }),
+    ...o,
+  })
+}
+
+export function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
+  const m = new THREE.Mesh(geo, mat)
+  m.position.set(x, y, z)
+  return m
+}
+
+/** Dispose GPU resources. Subtrees flagged userData.shared (cached GLB clones) are skipped. */
+export function disposeObject(obj: THREE.Object3D) {
+  if (obj.userData.shared) return
+  const m = obj as THREE.Mesh
+  m.geometry?.dispose()
+  const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : []
+  for (const mat of mats) {
+    for (const v of Object.values(mat)) if (v instanceof THREE.Texture) v.dispose()
+    mat.dispose()
+  }
+  for (const c of obj.children) disposeObject(c)
+}
+
+export function gradientTexture(top: string, bottom: string, glow?: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = 4
+  c.height = 512
+  const g = c.getContext('2d')!
+  const grad = g.createLinearGradient(0, 0, 0, 512)
+  grad.addColorStop(0, top)
+  grad.addColorStop(0.62, bottom)
+  grad.addColorStop(1, glow ?? bottom)
+  g.fillStyle = grad
+  g.fillRect(0, 0, 4, 512)
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+export function snowflakeTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = c.height = 64
+  const g = c.getContext('2d')!
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+  grad.addColorStop(0, 'rgba(255,255,255,1)')
+  grad.addColorStop(0.35, 'rgba(255,255,255,0.85)')
+  grad.addColorStop(1, 'rgba(255,255,255,0)')
+  g.fillStyle = grad
+  g.fillRect(0, 0, 64, 64)
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+export function woodTexture(rng: Rng): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = 1024
+  c.height = 256
+  const g = c.getContext('2d')!
+  g.fillStyle = '#6b3f22'
+  g.fillRect(0, 0, c.width, c.height)
+  for (let i = 0; i < 90; i++) {
+    const y = rng() * c.height
+    g.strokeStyle = `rgba(${rng() < 0.5 ? '40,20,8' : '150,95,55'},${0.15 + rng() * 0.25})`
+    g.lineWidth = 1 + rng() * 3
+    g.beginPath()
+    for (let x = 0; x <= c.width; x += 16) {
+      const yy = y + Math.sin(x / (60 + rng() * 40) + i) * 3
+      if (x === 0) g.moveTo(x, yy)
+      else g.lineTo(x, yy)
+    }
+    g.stroke()
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping
+  tex.anisotropy = 4
+  return tex
+}
+
+export function textTexture(text: string, bg: string, fg: string, w = 1024, h = 150): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  const g = c.getContext('2d')!
+  g.fillStyle = bg
+  g.fillRect(0, 0, w, h)
+  g.strokeStyle = fg
+  g.globalAlpha = 0.5
+  g.lineWidth = 3
+  g.strokeRect(10, 10, w - 20, h - 20)
+  g.globalAlpha = 1
+  g.fillStyle = fg
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  let size = 84
+  const font = (s: number) => `italic 600 ${s}px "Iowan Old Style", Palatino, Georgia, "Noto Serif TC", "Hiragino Mincho ProN", serif`
+  g.font = font(size)
+  while (g.measureText(text).width > w - 80 && size > 24) g.font = font((size -= 4))
+  g.fillText(text, w / 2, h / 2 + 4)
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.anisotropy = 4
+  return tex
+}
