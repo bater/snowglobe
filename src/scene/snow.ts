@@ -46,8 +46,11 @@ export class SnowSystem {
     for (;;) {
       const x = (r() * 2 - 1) * INNER_R
       const z = (r() * 2 - 1) * INNER_R
-      const yTop = Math.sqrt(Math.max(0, INNER_R ** 2 - x * x - z * z))
-      if (yTop <= FLOOR + 0.05) continue
+      // The column at (x, z) must reach the floor inside the sphere (FLOOR is below the center, so
+      // comparing yTop against it alone would accept points outside the glass, at y = 0).
+      const rr = x * x + z * z
+      if (rr + (FLOOR + 0.05) ** 2 >= INNER_R ** 2) continue
+      const yTop = Math.sqrt(INNER_R ** 2 - rr)
       const y = top ? yTop * (0.6 + r() * 0.4) : FLOOR + r() * (yTop - FLOOR)
       this.pos.set([x, y, z], i * 3)
       return
