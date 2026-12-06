@@ -5,6 +5,7 @@ export type Lang = 'en' | 'zh-TW' | 'ja'
 const en = {
   tagline: 'Build a little world. Send a little magic.',
   globe: 'Globe', size: 'Size', small: 'Small', medium: 'Medium', large: 'Large',
+  capHint: 'This globe holds up to {n} pieces. Pick a bigger globe to add more.', sizeFull: 'Too many pieces for this size',
   base: 'Base', wood: 'Wood', red: 'Red lacquer', gold: 'Gold', engraving: 'Engraving',
   lighting: 'Lighting', day: 'Daylight', night: 'Christmas Eve',
   scene: 'Scene', tree: 'Christmas tree', classic: 'Classic', snowy: 'Snowy', pine: 'Pine',
@@ -26,6 +27,7 @@ type Dict = typeof en
 const zh: Dict = {
   tagline: '打造一個小小世界，寄出一點點魔法。',
   globe: '水晶球', size: '大小', small: '小', medium: '中', large: '大',
+  capHint: '這個水晶球最多放 {n} 件，換大一點的水晶球就能放更多。', sizeFull: '物件太多，這個尺寸放不下',
   base: '底座', wood: '原木', red: '紅漆', gold: '金色', engraving: '刻字',
   lighting: '光線', day: '白天', night: '聖誕夜',
   scene: '場景', tree: '聖誕樹', classic: '經典', snowy: '覆雪', pine: '松樹',
@@ -46,6 +48,7 @@ const zh: Dict = {
 const ja: Dict = {
   tagline: '小さな世界をつくって、小さな魔法を届けよう。',
   globe: 'スノードーム', size: 'サイズ', small: '小', medium: '中', large: '大',
+  capHint: 'このサイズは{n}個まで。もっと置くなら大きいサイズにしてね。', sizeFull: '置物が多すぎてこのサイズには入りません',
   base: '台座', wood: 'ウッド', red: '赤漆', gold: 'ゴールド', engraving: '刻印',
   lighting: 'ライト', day: '昼', night: 'クリスマスイブ',
   scene: 'シーン', tree: 'ツリー', classic: 'クラシック', snowy: '雪化粧', pine: 'パイン',

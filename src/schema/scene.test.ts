@@ -53,3 +53,14 @@ describe('sleigh', () => {
     expect(parseConfig(c)).toBeNull()
   })
 })
+
+describe('globe capacity', () => {
+  it('only the large globe holds every piece, and the default scene fits its globe', async () => {
+    const { CAPACITY } = await import('./scene')
+    expect(CAPACITY.small).toBeLessThan(CAPACITY.medium)
+    expect(CAPACITY.medium).toBeLessThan(CAPACITY.large)
+    expect(CAPACITY.large).toBe(12) // every accessory type
+    const d = defaultConfig()
+    expect(d.scene.accessories.length).toBeLessThanOrEqual(CAPACITY[d.scene.globe.size])
+  })
+})

@@ -83,6 +83,12 @@ export type SceneConfig = z.infer<typeof SceneConfig>
 /** Serialized payload limit (spec: API payload ≤ 16 KB). */
 export const MAX_PAYLOAD_BYTES = 16 * 1024
 
+/**
+ * How many pieces each globe size holds (the editor enforces it; links made before the limit
+ * still render as they are).
+ */
+export const CAPACITY = { small: 5, medium: 8, large: 12 } as const
+
 export function defaultConfig(): SceneConfig {
   return {
     schemaVersion: 1,

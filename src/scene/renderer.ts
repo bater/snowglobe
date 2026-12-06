@@ -251,6 +251,13 @@ export class SnowglobeRenderer {
       return m ? { object: m, update: anim } : null
     }
 
+    // ── Fewer pieces → each one bigger, so a sparse globe doesn't look empty; 7+ keeps today's sizes.
+    // Little characters grow most; big pieces (tree, cottage) grow less so they don't crowd the ring.
+    const n = cfg.scene.accessories.length
+    const boost = 1 + 0.4 * Math.min(1, Math.max(0, (7 - n) / 5)) // n ≤ 2 → 1.4, n ≥ 7 → 1
+    const bigBoost = 1 + (boost - 1) * 0.45
+    const grow = (b: Built, k: number) => b.object.scale.multiplyScalar(k)
+
     // ── Layout: the first "big" piece takes the center; a second one moves to the back-left, smaller.
     const tree = findAccessory(cfg, 'christmas-tree')
     const carousel = findAccessory(cfg, 'carousel')
@@ -264,6 +271,7 @@ export class SnowglobeRenderer {
       const t = model ? (tree.variant === 'pine' ? decorateGlbTree(model) : { object: model }) : buildTree(tree.variant, rng)
       place(t, ...(carousel ? BACK_LEFT : ([0, 0] as [number, number])), rng() * Math.PI)
       if (carousel) t.object.scale.multiplyScalar(0.45)
+      else grow(t, bigBoost)
     }
     if (carousel) {
       const c = buildCarousel(mulberry32(cfg.scene.seed + 7)) // own stream: toggling it won't reshuffle gifts
@@ -277,13 +285,14 @@ export class SnowglobeRenderer {
       const nearTree = tree && !carousel
       place(c, nearTree ? 0.62 : 0.6, nearTree ? -0.58 : -0.52, -0.75)
       if (!g && nearTree) c.object.scale.setScalar(0.85)
+      grow(c, bigBoost)
     }
     // ── Little characters: each gets a random free spot from the seed (⟳ Reshuffle = new seed), so a
     // shared link always shows the same arrangement. Fixed claim order: toggling one doesn't move the rest.
     // Front row (staggered x, so nobody hides behind anybody) + spots beside / behind the centerpiece.
     const slots: Array<[number, number]> = [
-      [-0.66, 0.5], [-0.22, 0.62], [0.22, 0.62], [0.66, 0.5], [-0.92, -0.1], [0.92, -0.1],
-    ]
+      [-0.66, 0.5], [-0.22, carousel ? 0.8 : 0.62], [0.22, carousel ? 0.8 : 0.62], [0.66, 0.5], [-0.92, -0.1], [0.92, -0.1],
+    ] // (the carousel deck reaches further out, so the two front-center spots step forward)
     if (!backLeftTaken) slots.push([-0.62, -0.55])
     if (!findAccessory(cfg, 'cottage')) slots.push([0.62, -0.55])
     const srng = mulberry32(cfg.scene.seed + 11)
@@ -314,7 +323,10 @@ export class SnowglobeRenderer {
       const rot = Math.atan2(-(4 - z), -x) + (srng() - 0.5) * 0.8
       spot[k] = { x, z, rot, phase: srng() * 100 }
     }
-    const at = (b: Built, k: keyof typeof spot) => place(b, spot[k].x, spot[k].z, spot[k].rot)
+    const at = (b: Built, k: keyof typeof spot) => {
+      place(b, spot[k].x, spot[k].z, spot[k].rot)
+      grow(b, boost)
+    }
     if (findAccessory(cfg, 'elves')) at(buildElves(), 'elves')
     if (findAccessory(cfg, 'penguin')) at(buildPenguin(), 'penguin')
     if (findAccessory(cfg, 'shooting-star')) place(buildShootingStar(mulberry32(cfg.scene.seed + 9)), 0, 0)
@@ -351,14 +363,19 @@ export class SnowglobeRenderer {
       if (sample) {
         disposeObject(sample)
         const g = new THREE.Group()
-        for (const [x, z, s] of [[-0.44, 0.88, 0.13], [0.02, 0.92, 0.15], [0.46, 0.86, 0.12], [0.24, 1.02, 0.1]] as const) {
+        for (const [x, z, s] of [[-0.42, 0.8, 0.13], [0, 0.88, 0.15], [0.42, 0.8, 0.12]] as const) {
           const m = lib!.instance('gift', s)!
           m.position.set(x, 0, z)
           m.rotation.y = rng() * Math.PI
           g.add(m)
         }
         place({ object: g }, 0, 0)
-      } else place(buildGifts(rng), 0, 0)
+        for (const c of g.children) c.scale.multiplyScalar(boost)
+      } else {
+        const gifts = buildGifts(rng)
+        place(gifts, 0, 0)
+        for (const c of gifts.object.children) c.scale.multiplyScalar(boost)
+      }
     }
   }
 

@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { TRACKS } from '../audio/tracks'
 import { t } from '../i18n'
-import { type Accessory, type AccessoryType, type SceneConfig } from '../schema/scene'
+import { CAPACITY, type Accessory, type AccessoryType, type SceneConfig } from '../schema/scene'
 import type { Quality } from '../scene/renderer'
 
 const cfg = defineModel<SceneConfig>({ required: true })
@@ -41,10 +41,23 @@ const items: Array<{ type: AccessoryType; label: () => string; icon: string }> =
 
 const acc = computed(() => cfg.value.scene.accessories)
 const has = (type: AccessoryType) => acc.value.some((a) => a.type === type)
+// Smaller globes hold fewer pieces; only the large one fits everything.
+const cap = computed(() => CAPACITY[cfg.value.scene.globe.size])
+const full = computed(() => acc.value.length >= cap.value)
+const swaps = (type: AccessoryType) => Boolean(EXCLUSIVE[type] && has(EXCLUSIVE[type]!))
+const capHint = ref(false)
+let capTimer: ReturnType<typeof setTimeout> | undefined
 function toggle(type: AccessoryType) {
   const list = cfg.value.scene.accessories
   if (has(type)) {
     cfg.value.scene.accessories = list.filter((a) => a.type !== type)
+    capHint.value = false
+    return
+  }
+  if (full.value && !swaps(type)) {
+    capHint.value = true
+    clearTimeout(capTimer)
+    capTimer = setTimeout(() => (capHint.value = false), 3500)
     return
   }
   // Train and sleigh share the circular route: picking one removes the other (keeping its speed).
@@ -72,7 +85,16 @@ const reshuffle = () => (cfg.value.scene.seed = Math.floor(Math.random() * 2 ** 
       <section>
         <h3>{{ t('globe') }}</h3>
         <div class="seg">
-          <button v-for="s in ['small', 'medium', 'large'] as const" :key="s" :class="{ on: cfg.scene.globe.size === s }" @click="cfg.scene.globe.size = s">{{ t(s) }}</button>
+          <button
+            v-for="s in ['small', 'medium', 'large'] as const"
+            :key="s"
+            :class="{ on: cfg.scene.globe.size === s }"
+            :disabled="acc.length > CAPACITY[s]"
+            :title="acc.length > CAPACITY[s] ? t('sizeFull') : ''"
+            @click="cfg.scene.globe.size = s"
+          >
+            {{ t(s) }} <small class="cap">≤{{ CAPACITY[s] }}</small>
+          </button>
         </div>
         <div class="seg">
           <button :class="{ on: cfg.scene.environment.lighting === 'day' }" @click="cfg.scene.environment.lighting = 'day'">☀︎ {{ t('day') }}</button>
@@ -99,12 +121,21 @@ const reshuffle = () => (cfg.value.scene.seed = Math.floor(Math.random() * 2 ** 
       </section>
 
       <section>
-        <h3>{{ t('scene') }} <button class="link" @click="reshuffle">⟳ {{ t('reshuffle') }}</button></h3>
+        <h3>
+          {{ t('scene') }} <button class="link" @click="reshuffle">⟳ {{ t('reshuffle') }}</button>
+          <span class="count" :class="{ full }">{{ acc.length }}/{{ cap }}</span>
+        </h3>
         <div class="toggles">
-          <button v-for="it in items" :key="it.type" :class="{ on: has(it.type) }" @click="toggle(it.type)">
+          <button
+            v-for="it in items"
+            :key="it.type"
+            :class="{ on: has(it.type), blocked: full && !has(it.type) && !swaps(it.type) }"
+            @click="toggle(it.type)"
+          >
             <span class="ico">{{ it.icon }}</span>{{ it.label() }}
           </button>
         </div>
+        <p v-if="capHint" class="cap-hint">🧺 {{ t('capHint', { n: String(cap) }) }}</p>
         <div v-if="tree" class="seg small">
           <button v-for="v in ['classic', 'snowy', 'pine'] as const" :key="v" :class="{ on: tree.variant === v }" @click="tree.variant = v">{{ t(v) }}</button>
         </div>
