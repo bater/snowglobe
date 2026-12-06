@@ -293,11 +293,6 @@ const giftTitle = computed(() =>
     </header>
 
     <div class="top-right">
-      <select class="lang" :value="lang" aria-label="Language" @change="setLang(($event.target as HTMLSelectElement).value as Lang)">
-        <option value="en">EN</option>
-        <option value="zh-TW">繁中</option>
-        <option value="ja">日本語</option>
-      </select>
       <button v-if="keptList.length" class="chip" @click="showKept = true">🎁 {{ keptList.length }}</button>
     </div>
 
@@ -347,11 +342,24 @@ const giftTitle = computed(() =>
     </div>
 
     <!-- Always-available scene controls -->
-    <div v-if="mode === 'editor' || (mode === 'viewer' && opened)" class="dock">
-      <button :title="playing ? t('pause') : t('play')" @click="toggleMusic">{{ playing ? '❚❚' : '♪' }}</button>
-      <button :title="t('shake')" @click="renderer?.shake(1.2)">❄︎</button>
-      <button title="Reset view" @click="renderer?.resetView()">⟲</button>
-      <button v-if="mode === 'viewer' && !showCard" :title="t('card')" @click="showCard = true">✉︎</button>
+    <div class="dock" :class="{ 'over-cover': mode === 'viewer' && !opened }">
+      <!-- Language: a native <select> laid invisibly over a globe button, so phones get their own picker. -->
+      <label class="dock-btn lang-btn" title="Language">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9M12 3C9.4 5.6 8.2 8.6 8.2 12s1.2 6.4 3.8 9" />
+        </svg>
+        <select :value="lang" aria-label="Language" @change="setLang(($event.target as HTMLSelectElement).value as Lang)">
+          <option value="en">English</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="ja">日本語</option>
+        </select>
+      </label>
+      <template v-if="mode === 'editor' || (mode === 'viewer' && opened)">
+        <button :title="playing ? t('pause') : t('play')" @click="toggleMusic">{{ playing ? '❚❚' : '♪' }}</button>
+        <button :title="t('shake')" @click="renderer?.shake(1.2)">❄︎</button>
+        <button title="Reset view" @click="renderer?.resetView()">⟲</button>
+        <button v-if="mode === 'viewer' && !showCard" :title="t('card')" @click="showCard = true">✉︎</button>
+      </template>
     </div>
 
     <div v-if="mode === 'error'" class="center-msg">
