@@ -287,10 +287,11 @@ export class SnowglobeRenderer {
       place(this.train, 0, 0)
     } else if (sleigh) {
       // Train and sleigh share the loop; the editor keeps them exclusive (train wins in a crafted link).
-      this.train = buildSleighRide(sleigh.speed, mulberry32(cfg.scene.seed + 10), lib)
+      // Santa + sleigh → Santa rides in it (and isn't on the ground). Sleigh alone → empty sleigh.
+      this.train = buildSleighRide(sleigh.speed, mulberry32(cfg.scene.seed + 10), lib, Boolean(findAccessory(cfg, 'santa')))
       place(this.train, 0, 0)
     }
-    if (findAccessory(cfg, 'santa')) place(glb('santa', 0.5) ?? buildSanta(), -0.72, 0.32, -Math.PI / 2 + 0.5)
+    if (findAccessory(cfg, 'santa') && !(sleigh && !train)) place(glb('santa', 0.5) ?? buildSanta(), -0.72, 0.32, -Math.PI / 2 + 0.5)
     if (findAccessory(cfg, 'reindeer')) place(glb('reindeer', 0.44) ?? buildReindeer(), 0.74, 0.28, -2.21)
     if (findAccessory(cfg, 'snowman')) {
       const g = glb('snowman', 0.46)

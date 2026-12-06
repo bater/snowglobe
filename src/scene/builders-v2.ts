@@ -454,7 +454,7 @@ function proceduralSled(): THREE.Group {
   return g
 }
 
-export function buildSleighRide(speed: number, rng: Rng, lib?: ModelLibrary): Built {
+export function buildSleighRide(speed: number, rng: Rng, lib?: ModelLibrary, withSanta = true): Built {
   const root = new THREE.Group()
   const ride = new THREE.Group() // forward = +x
   ride.scale.setScalar(1.6) // readable at globe scale; still clears the glass (max r ≈ 1.3)
@@ -463,10 +463,13 @@ export function buildSleighRide(speed: number, rng: Rng, lib?: ModelLibrary): Bu
   const sled = lib?.instance('sleigh', 0.26, true) ?? proceduralSled()
   ride.add(sled)
   const sledTop = new THREE.Box3().setFromObject(sled).max.y
-  const santa = buildSanta()
-  santa.object.scale.setScalar(0.5)
-  santa.object.position.set(-0.03, sledTop * 0.45, 0)
-  ride.add(santa.object)
+  // Santa rides only if the user also picked Santa — otherwise it's an empty sleigh.
+  const santa = withSanta ? buildSanta() : null
+  if (santa) {
+    santa.object.scale.setScalar(0.5)
+    santa.object.position.set(-0.03, sledTop * 0.45, 0)
+    ride.add(santa.object)
+  }
 
   // Two pairs of reindeer, harnessed ahead of the sled.
   const deer: Array<{ o: THREE.Object3D; phase: number }> = []
@@ -508,6 +511,25 @@ export function buildSleighRide(speed: number, rng: Rng, lib?: ModelLibrary): Bu
   const tmp = new THREE.Vector3()
   const gold = new THREE.Color('#ffe09a')
 
+  // Pool of presents that drop from the sleigh.
+  const giftColors: Array<[string, string]> = [['#c8102e', '#e8c35a'], ['#1f6d3c', '#f5f1e6'], ['#2a4fb0', '#e8c35a'], ['#e8c35a', '#8f1424']]
+  const gifts = Array.from({ length: 6 }, (_, i) => {
+    let o: THREE.Object3D | null = lib?.instance('gift', 0.11) ?? null
+    if (!o) {
+      const [box, rib] = giftColors[i % giftColors.length]!
+      const b = new THREE.Group()
+      b.add(mesh(new THREE.BoxGeometry(0.06, 0.05, 0.06), std(box), 0, 0.025, 0))
+      b.add(mesh(new THREE.BoxGeometry(0.062, 0.052, 0.012), std(rib, { metalness: 0.4, roughness: 0.3 }), 0, 0.025, 0))
+      b.add(mesh(new THREE.BoxGeometry(0.012, 0.052, 0.062), std(rib, { metalness: 0.4, roughness: 0.3 }), 0, 0.025, 0))
+      b.scale.setScalar(1.6)
+      o = b
+    }
+    o.visible = false
+    root.add(o)
+    return { o, state: 'idle' as 'idle' | 'fall' | 'rest', vel: new THREE.Vector3(), spin: new THREE.Vector3(), age: 0 }
+  })
+  let dropTimer = 1.5 + rng() * 2
+
   const R = 1.12
   let omega = 0.32 * speed
   let angle = 0
@@ -525,7 +547,60 @@ export function buildSleighRide(speed: number, rng: Rng, lib?: ModelLibrary): Bu
         d.o.position.y = 0.02 + Math.abs(Math.sin(t * 6 + d.phase)) * 0.02 // gallop
         d.o.rotation.z = Math.sin(t * 6 + d.phase) * 0.12
       }
-      santa.update?.(t, dt)
+      santa?.update?.(t, dt)
+      // ── Falling presents: every few seconds one tumbles out of the sleigh, bounces, rests, then melts away.
+      dropTimer -= dt
+      if (dropTimer <= 0) {
+        dropTimer = 2.2 + rng() * 3.2
+        const g = gifts.find((x) => x.state === 'idle')
+        if (g) {
+          tail.getWorldPosition(tmp)
+          root.worldToLocal(g.o.position.copy(tmp))
+          const outward = Math.atan2(g.o.position.z, g.o.position.x)
+          g.vel.set(Math.cos(outward) * 0.12 + (rng() - 0.5) * 0.1, 0.25, Math.sin(outward) * 0.12 + (rng() - 0.5) * 0.1)
+          g.spin.set((rng() - 0.5) * 8, (rng() - 0.5) * 8, (rng() - 0.5) * 8)
+          g.o.scale.setScalar(1)
+          g.o.visible = true
+          g.state = 'fall'
+          g.age = 0
+        }
+      }
+      for (const g of gifts) {
+        if (g.state === 'idle') continue
+        g.age += dt
+        if (g.state === 'fall') {
+          g.vel.y -= 2.4 * dt
+          g.o.position.addScaledVector(g.vel, dt)
+          g.o.rotation.x += g.spin.x * dt
+          g.o.rotation.y += g.spin.y * dt
+          g.o.rotation.z += g.spin.z * dt
+          // keep inside the snow disc (r ≤ 1.4)
+          const r = Math.hypot(g.o.position.x, g.o.position.z)
+          if (r > 1.4) g.o.position.multiplyScalar(1.4 / r)
+          if (g.o.position.y <= 0) {
+            g.o.position.y = 0
+            if (g.vel.y < -0.35) {
+              g.vel.y *= -0.35 // little bounce
+              g.vel.x *= 0.5
+              g.vel.z *= 0.5
+              g.spin.multiplyScalar(0.4)
+            } else {
+              g.state = 'rest'
+              g.age = 0
+              g.o.rotation.set(0, g.o.rotation.y, 0) // settle upright
+            }
+          }
+        } else if (g.state === 'rest') {
+          if (g.age > 4) {
+            const k = Math.max(0, 1 - (g.age - 4) / 0.8)
+            g.o.scale.setScalar(k)
+            if (k === 0) {
+              g.state = 'idle'
+              g.o.visible = false
+            }
+          }
+        }
+      }
       acc += dt
       while (acc >= 1 / 60) {
         acc -= 1 / 60

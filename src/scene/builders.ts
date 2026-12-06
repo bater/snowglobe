@@ -285,6 +285,40 @@ let lightBoost = 1
 export const setLightBoost = (v: number) => (lightBoost = v)
 export const getLightBoost = () => lightBoost
 
+/**
+ * Recolor the red parts of a texture-atlas GLB (Kenney models share one colormap) to green,
+ * leaving gold/black/white untouched. Clones materials (the GLB subtree is shared) and returns
+ * a disposer for those clones.
+ */
+export function recolorRedToGreen(obj: THREE.Object3D): () => void {
+  const clones = new Map<THREE.Material, THREE.Material>()
+  obj.traverse((o) => {
+    const m = o as THREE.Mesh
+    if (!m.isMesh || Array.isArray(m.material)) return
+    let c = clones.get(m.material)
+    if (!c) {
+      const mat = (m.material as THREE.MeshStandardMaterial).clone()
+      mat.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+          {
+            vec3 c = diffuseColor.rgb;
+            if (c.r > c.g * 1.6 && c.r > c.b * 1.4 && c.r > 0.12) {
+              diffuseColor.rgb = vec3(c.g * 0.55, c.r * 0.62, c.b * 0.55 + c.r * 0.18);
+            }
+          }`,
+        )
+      }
+      mat.customProgramCacheKey = () => 'red-to-green'
+      c = mat
+      clones.set(m.material, c)
+    }
+    m.material = c
+  })
+  return () => clones.forEach((c) => c.dispose())
+}
+
 // ───────────────────────── Train ─────────────────────────
 
 export function buildTrack(): THREE.Group {
@@ -388,7 +422,14 @@ export function buildTrain(variant: 'steam-red' | 'steam-green', speed: number, 
     chimneyTop.position.set(0.08, h, 0)
     wheelList.length = 0
   }
-  cars.slice(1).forEach((car) => swap(car, lib?.instance('train-car', 0.24, true) ?? null))
+  const carModels = cars.slice(1).map((car) => {
+    const m = lib?.instance('train-car', 0.24, true) ?? null
+    swap(car, m)
+    return m
+  })
+  // The variant picks the livery: Kenney's train is red, so recolor it for "steam-green".
+  const disposers: Array<() => void> = []
+  if (variant === 'steam-green') for (const m of [engModel, ...carModels]) if (m) disposers.push(recolorRedToGreen(m))
   cars.forEach((c) => root.add(c))
 
   // Smoke puffs
@@ -412,6 +453,7 @@ export function buildTrain(variant: 'steam-red' | 'steam-green', speed: number, 
       speed = s
       omega = 0.32 * s
     },
+    dispose: () => disposers.forEach((d) => d()),
     update: (_t, dt) => {
       angle += omega * dt
       const a0 = angle
