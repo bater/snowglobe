@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, toRaw, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import EditorPanel from './components/EditorPanel.vue'
 import GreetingCard from './components/GreetingCard.vue'
 import { MusicBox } from './audio/musicBox'
@@ -27,7 +27,9 @@ const playing = ref(false)
 const mode = ref<Mode>('loading')
 // Capture mode ignores the local draft so screenshots don't depend on the browser profile.
 const config = ref<SceneConfig>((fixedTime === undefined && loadDraft()) || defaultConfig())
-const clone = <T,>(x: T): T => structuredClone(toRaw(x))
+// JSON round-trip, not structuredClone: Vue can leave reactive proxies nested inside raw objects
+// (e.g. after `accessories = [...list, x]`), and structuredClone throws DataCloneError on them.
+const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x))
 const received = shallowRef<SceneConfig | null>(null) // the gift being viewed
 const preview = ref(false) // sender previewing their own gift
 const opened = ref(false)
