@@ -68,11 +68,10 @@ export function buildGround(rng: Rng): THREE.Group {
     const a = rng() * Math.PI * 2
     const r = 0.25 + rng() * 1.05
     const d = mesh(drift, snow, Math.cos(a) * r, GROUND_Y - 0.01, Math.sin(a) * r)
-    const s = 0.12 + rng() * 0.18
+    // keep the whole drift on the floor disc (radius ≈ 1.51) so it never pokes through the glass:
+    // drifts near the rim get smaller instead of moving (moving them buried the front presents)
+    const s = Math.max(0.04, Math.min(0.12 + rng() * 0.18, (1.42 - r) / 1.6))
     d.scale.set(s * 1.6, s * 0.35, s)
-    // keep the whole drift on the floor disc (radius ≈ 1.51) so it never pokes through the glass
-    const rr = Math.min(r, 1.42 - s * 1.6)
-    d.position.set(Math.cos(a) * rr, GROUND_Y - 0.01, Math.sin(a) * rr)
     d.rotation.y = rng() * Math.PI
     d.receiveShadow = true
     g.add(d)
@@ -243,6 +242,55 @@ export function buildTree(variant: 'classic' | 'snowy' | 'pine', rng: Rng): Buil
  * Dress a plain GLB tree (pine) with a gold star and twinkling fairy lights spiralling around
  * its silhouette, so it matches the decorated variants and pulses with the music.
  */
+/**
+ * Glowing ornament balls spread evenly all the way round a GLB tree (Kenney's trees are only
+ * decorated on one side). Golden-angle spiral so every view looks full; they twinkle and flash
+ * with the music.
+ */
+export function addBaubles(holder: THREE.Object3D, count = 42): Built {
+  const box = new THREE.Box3().setFromObject(holder)
+  const h = box.max.y
+  const r = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2
+  const cx = (box.max.x + box.min.x) / 2
+  const cz = (box.max.z + box.min.z) / 2
+  const colors = ['#ff4b4b', '#ffd34d', '#5fb6ff', '#ff8fd0', '#fff1c9', '#7be08a']
+  const mats = colors.map((c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.8, roughness: 0.25, metalness: 0.3 }))
+  const rad = Math.max(0.02, h * 0.02)
+  const geo = new THREE.SphereGeometry(rad, 12, 8)
+  const balls = new THREE.Group()
+  const GOLDEN = Math.PI * (3 - Math.sqrt(5))
+  // The tiers aren't a smooth cone, so find the real surface: cast a ray in toward the trunk and
+  // hang the ball where it hits (slightly proud of the needles), never buried inside a tier.
+  holder.updateMatrixWorld(true)
+  const ray = new THREE.Raycaster()
+  const origin = new THREE.Vector3()
+  const dir = new THREE.Vector3()
+  const normal = new THREE.Vector3()
+  for (let i = 0; i < count; i++) {
+    const f = 0.2 + (i / count) * 0.6 // trunk top .. below the star
+    const a = i * GOLDEN
+    origin.set(cx + Math.cos(a) * r * 2, h * f, cz + Math.sin(a) * r * 2)
+    dir.set(-Math.cos(a), -0.15, -Math.sin(a)).normalize() // a little downward: lands on tier rims
+    ray.set(origin, dir)
+    const hit = ray.intersectObject(holder, true)[0]
+    if (!hit) continue
+    normal.copy(hit.face?.normal ?? dir.clone().negate()).transformDirection(hit.object.matrixWorld)
+    const p = hit.point.addScaledVector(normal, rad * 0.55)
+    balls.add(mesh(geo, mats[i % mats.length]!, p.x, p.y, p.z))
+  }
+  const g = new THREE.Group()
+  g.add(holder, balls)
+  let pulse = 0
+  return {
+    object: g,
+    update: (t, dt) => {
+      pulse = Math.max(0, pulse - dt * 3)
+      mats.forEach((m, i) => (m.emissiveIntensity = (0.55 + 0.35 * Math.sin(t * 1.8 + i * 1.7)) * lightBoost + pulse * 1.4))
+    },
+    pulse: () => (pulse = 1),
+  }
+}
+
 export function decorateGlbTree(holder: THREE.Object3D): Built {
   const box = new THREE.Box3().setFromObject(holder)
   const h = box.max.y
@@ -320,6 +368,41 @@ export function recolorRedToGreen(obj: THREE.Object3D): () => void {
     m.material = c
   })
   return () => clones.forEach((c) => c.dispose())
+}
+
+/**
+ * Kenney's present is always green: tint its green paper red or yellow (the ribbon keeps its colour).
+ * Materials are cached per tone and shared like the GLB's own, so nothing extra to dispose.
+ */
+export type GiftTone = 'green' | 'red' | 'yellow'
+export const GIFT_TONES: readonly GiftTone[] = ['red', 'green', 'yellow']
+const giftTints = new Map<string, THREE.Material>()
+export function tintGift(obj: THREE.Object3D, tone: GiftTone): void {
+  if (tone === 'green') return
+  obj.traverse((o) => {
+    const m = o as THREE.Mesh
+    if (!m.isMesh || Array.isArray(m.material)) return
+    const key = `${tone}:${m.material.uuid}`
+    let c = giftTints.get(key)
+    if (!c) {
+      const mat = (m.material as THREE.MeshStandardMaterial).clone()
+      const swap = tone === 'red' ? 'vec3(c.g * 1.35 + 0.06, c.r * 0.3, c.b * 0.35)' : 'vec3(c.g * 1.9 + 0.16, c.g * 1.5 + 0.1, c.b * 0.3)'
+      mat.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+          {
+            vec3 c = diffuseColor.rgb;
+            if (c.g > c.r * 1.25 && c.g > c.b * 1.1 && c.g > 0.1) diffuseColor.rgb = ${swap};
+          }`,
+        )
+      }
+      mat.customProgramCacheKey = () => `gift-${tone}`
+      c = mat
+      giftTints.set(key, c)
+    }
+    m.material = c
+  })
 }
 
 // ───────────────────────── Train ─────────────────────────
@@ -411,6 +494,7 @@ export function buildTrain(
       ]
       heap.forEach(([x, y, z, sz], k) => {
         const kenney = lib?.instance('gift', sz)
+        if (kenney) tintGift(kenney, GIFT_TONES[k % GIFT_TONES.length]!)
         const b = kenney ?? new THREE.Group().add(mesh(new THREE.BoxGeometry(sz, sz, sz), std(cols[k % cols.length]!), 0, sz / 2, 0))
         b.position.set(x, y, z)
         b.rotation.y = rng() * Math.PI

@@ -10,7 +10,7 @@ import {
   buildPlaque,
   buildBase,
   decorateGlbTree, buildGifts, buildGlass, buildGround, buildReindeer, buildSanta, buildSnowman, buildTrain, buildTree,
-  GROUND_Y, setLightBoost,
+  GROUND_Y, setLightBoost, addBaubles, GIFT_TONES, tintGift,
 } from './builders'
 import { buildCarousel, buildCottage, buildElves, buildVillage, buildPenguin, buildShootingStar, buildSleighRide, glowWindows } from './builders-v2'
 import { ModelLibrary } from './models'
@@ -25,8 +25,17 @@ export interface RendererOptions {
   autoRotate?: boolean
 }
 
-/** Small globe: presents huddle front-center, between the two front spots. */
-const GIFT_SPOTS_SMALL = [[-0.13, 0.82, 0.12], [0.13, 0.86, 0.13], [0, 0.68, 0.1]] as const
+/**
+ * Presents per globe: 3 / 5 / 7, as [x, z, size]. Small huddles front-center between its two front
+ * spots; medium adds a pair out front-left/right; large another pair at the sides. All stay inside
+ * the train's inner rail (≈ 1.07).
+ */
+const GIFTS_MEDIUM = [[-0.42, 0.8, 0.13], [0, 0.88, 0.15], [0.42, 0.8, 0.12], [-0.64, 0.72, 0.085], [0.64, 0.72, 0.095]] as const
+const GIFT_SPOTS: Record<'small' | 'medium' | 'large', ReadonlyArray<readonly [number, number, number]>> = {
+  small: [[-0.22, 0.78, 0.12], [0.2, 0.8, 0.13], [0, 0.93, 0.1]],
+  medium: GIFTS_MEDIUM,
+  large: [...GIFTS_MEDIUM, [-0.88, 0.3, 0.08], [0.88, 0.3, 0.09]],
+}
 const SIZE_SCALE = { small: 0.82, medium: 1, large: 1.14 } as const
 const HOME = new THREE.Vector3(0, 0.9, 9.2)
 const CAM_TARGET = new THREE.Vector3(0, -0.35, 0)
@@ -280,7 +289,7 @@ export class SnowglobeRenderer {
       // tree of the same style (never a different-looking GLB, so the option always visibly changes).
       const key = tree.variant === 'classic' ? 'tree-classic' : tree.variant === 'pine' ? 'tree-pine' : 'christmas-tree'
       const model = lib?.instance(key, 1.7)
-      const t = model ? (tree.variant === 'pine' ? decorateGlbTree(model) : { object: model }) : buildTree(tree.variant, rng)
+      const t = model ? (tree.variant === 'pine' ? decorateGlbTree(model) : addBaubles(model)) : buildTree(tree.variant, rng)
       place(t, ...(treeAside ? BACK_LEFT : ([0, 0] as [number, number])), rng() * Math.PI)
       if (treeAside) t.object.scale.multiplyScalar(0.45)
       else grow(t, bigBoost)
@@ -389,9 +398,9 @@ export class SnowglobeRenderer {
       if (sample) {
         disposeObject(sample)
         const g = new THREE.Group()
-        const spots = small ? GIFT_SPOTS_SMALL : ([[-0.42, 0.8, 0.13], [0, 0.88, 0.15], [0.42, 0.8, 0.12]] as const)
-        for (const [x, z, s] of spots) {
+        for (const [i, [x, z, s]] of GIFT_SPOTS[size].entries()) {
           const m = lib!.instance('gift', s)!
+          tintGift(m, GIFT_TONES[(i + Math.floor(rng() * 3)) % 3]!) // a mix of red, green and yellow
           m.position.set(x, 0, z)
           m.rotation.y = rng() * Math.PI
           g.add(m)
@@ -399,7 +408,7 @@ export class SnowglobeRenderer {
         place({ object: g }, 0, 0)
         for (const c of g.children) c.scale.multiplyScalar(giftBoost)
       } else {
-        const gifts = buildGifts(rng, small ? GIFT_SPOTS_SMALL : undefined)
+        const gifts = buildGifts(rng, GIFT_SPOTS[size])
         place(gifts, 0, 0)
         for (const c of gifts.object.children) c.scale.multiplyScalar(giftBoost)
       }

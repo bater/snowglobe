@@ -3,7 +3,7 @@
  * Same conventions as builders.ts: y = 0 is the snow surface, cute felt/wood-toy look.
  */
 import * as THREE from 'three'
-import { buildReindeer, buildSanta, getLightBoost } from './builders'
+import { buildReindeer, buildSanta, getLightBoost, GIFT_TONES, tintGift } from './builders'
 import type { ModelLibrary } from './models'
 import { mesh, mulberry32, std, type Built, type Rng } from './util'
 
@@ -626,6 +626,7 @@ export function buildSleighRide(speed: number, rng: Rng, lib?: ModelLibrary, wit
   const giftColors: Array<[string, string]> = [['#c8102e', '#e8c35a'], ['#1f6d3c', '#f5f1e6'], ['#2a4fb0', '#e8c35a'], ['#e8c35a', '#8f1424']]
   const gifts = Array.from({ length: 6 }, (_, i) => {
     let o: THREE.Object3D | null = lib?.instance('gift', 0.11) ?? null
+    if (o) tintGift(o, GIFT_TONES[i % GIFT_TONES.length]!)
     if (!o) {
       const [box, rib] = giftColors[i % giftColors.length]!
       const b = new THREE.Group()
