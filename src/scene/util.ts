@@ -20,6 +20,8 @@ export interface Built {
   pulse?: () => void
   /** Live parameter change without a rebuild (train speed slider). */
   setSpeed?: (speed: number) => void
+  /** Free resources that disposeObject can't reach (e.g. materials cloned onto shared GLB subtrees). */
+  dispose?: () => void
 }
 
 /**

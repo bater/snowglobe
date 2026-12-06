@@ -40,5 +40,47 @@
     "license": "CC0-1.0",
     "author": "Kenney",
     "source": "https://kenney.nl/assets/holiday-kit"
+  },
+  "cottage": {
+    "file": "cottage.glb",
+    "forward": "+z",
+    "license": "CC0-1.0",
+    "author": "Kenney",
+    "source": "https://kenney.nl/assets/holiday-kit"
+  },
+  "sleigh": {
+    "file": "sleigh.glb",
+    "forward": "+z",
+    "license": "CC0-1.0",
+    "author": "Kenney",
+    "source": "https://kenney.nl/assets/holiday-kit"
+  },
+  "lantern": {
+    "file": "lantern.glb",
+    "forward": "+z",
+    "license": "CC0-1.0",
+    "author": "Kenney",
+    "source": "https://kenney.nl/assets/holiday-kit"
+  },
+  "candy-cane": {
+    "file": "candy-cane.glb",
+    "forward": "+z",
+    "license": "CC0-1.0",
+    "author": "Kenney",
+    "source": "https://kenney.nl/assets/holiday-kit"
+  },
+  "tree-classic": {
+    "file": "tree-classic.glb",
+    "forward": "+z",
+    "license": "CC0-1.0",
+    "author": "Kenney",
+    "source": "https://kenney.nl/assets/holiday-kit"
+  },
+  "tree-pine": {
+    "file": "tree-pine.glb",
+    "forward": "+z",
+    "license": "CC0-1.0",
+    "author": "Kenney",
+    "source": "https://kenney.nl/assets/holiday-kit"
   }
 }

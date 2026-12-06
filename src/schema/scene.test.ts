@@ -31,3 +31,25 @@ describe('scene schema', () => {
     expect(out.greeting.message.length).toBe(280)
   })
 })
+
+describe('v2 accessories', () => {
+  it('accepts carousel, cottage, shooting-star and elves', () => {
+    const c = defaultConfig()
+    c.scene.accessories.push({ type: 'carousel' }, { type: 'cottage' }, { type: 'shooting-star' }, { type: 'elves' })
+    expect(parseConfig(c)?.scene.accessories).toHaveLength(8)
+  })
+  it('still opens v1 links unchanged', () => {
+    const v1 = JSON.parse(JSON.stringify(defaultConfig()))
+    expect(parseConfig(v1)).toEqual(defaultConfig())
+  })
+})
+
+describe('sleigh', () => {
+  it('accepts a sleigh with speed and rejects out-of-range speed', () => {
+    const c = defaultConfig()
+    c.scene.accessories = [{ type: 'sleigh', speed: 1.2 }]
+    expect(parseConfig(c)).not.toBeNull()
+    c.scene.accessories = [{ type: 'sleigh', speed: 9 }]
+    expect(parseConfig(c)).toBeNull()
+  })
+})

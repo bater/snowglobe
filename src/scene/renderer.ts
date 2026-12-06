@@ -8,9 +8,11 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { findAccessory, type SceneConfig } from '../schema/scene'
 import {
   buildPlaque,
-  buildBase, buildGifts, buildGlass, buildGround, buildReindeer, buildSanta, buildSnowman, buildTrain, buildTree,
+  buildBase,
+  decorateGlbTree, buildGifts, buildGlass, buildGround, buildReindeer, buildSanta, buildSnowman, buildTrain, buildTree,
   GROUND_Y, setLightBoost,
 } from './builders'
+import { buildCarousel, buildCottage, buildElves, buildShootingStar, buildSleighRide, glowWindows } from './builders-v2'
 import { ModelLibrary } from './models'
 import { SnowSystem } from './snow'
 import { disposeObject, gradientTexture, mulberry32, type Built } from './util'
@@ -207,9 +209,9 @@ export class SnowglobeRenderer {
       this.homeDist = d
     }
     // Train speed is applied live (no rebuild, no recompiling shaders, no teleporting train).
-    const structure = s.accessories.map((a) => (a.type === 'train' ? { ...a, speed: 0 } : a))
+    const structure = s.accessories.map((a) => (a.type === 'train' || a.type === 'sleigh' ? { ...a, speed: 0 } : a))
     if (changed('content', [structure, s.seed, this.modelsReady])) this.buildContent(cfg)
-    const tr = findAccessory(cfg, 'train')
+    const tr = findAccessory(cfg, 'train') ?? findAccessory(cfg, 'sleigh')
     if (tr) this.train?.setSpeed?.(tr.speed)
     if (changed('snow', [s.environment.snowIntensity, s.seed, q])) {
       if (this.snow) this.swap(this.snow.points, null)
@@ -229,6 +231,7 @@ export class SnowglobeRenderer {
   }
 
   private buildContent(cfg: SceneConfig) {
+    for (const b of this.built) b.dispose?.()
     for (const c of [...this.content.children]) this.swap(c, null)
     this.built = []
     this.train = null
@@ -248,24 +251,58 @@ export class SnowglobeRenderer {
       return m ? { object: m, update: anim } : null
     }
 
+    // ── Layout: the first "big" piece takes the center; a second one moves to the back-left, smaller.
     const tree = findAccessory(cfg, 'christmas-tree')
-    if (tree) place(glb('christmas-tree', 1.7) ?? buildTree(tree.variant, rng), 0, 0, rng() * Math.PI)
+    const carousel = findAccessory(cfg, 'carousel')
+    const BACK_LEFT: [number, number] = [-0.55, -0.45]
+    const backLeftTaken = Boolean(tree && carousel)
+    if (tree) {
+      // Each style maps to its own Kenney model; if that model isn't installed, use the procedural
+      // tree of the same style (never a different-looking GLB, so the option always visibly changes).
+      const key = tree.variant === 'classic' ? 'tree-classic' : tree.variant === 'pine' ? 'tree-pine' : 'christmas-tree'
+      const model = lib?.instance(key, 1.7)
+      const t = model ? (tree.variant === 'pine' ? decorateGlbTree(model) : { object: model }) : buildTree(tree.variant, rng)
+      place(t, ...(carousel ? BACK_LEFT : ([0, 0] as [number, number])), rng() * Math.PI)
+      if (carousel) t.object.scale.multiplyScalar(0.45)
+    }
+    if (carousel) {
+      const c = buildCarousel(mulberry32(cfg.scene.seed + 7)) // own stream: toggling it won't reshuffle gifts
+      c.object.scale.setScalar(tree ? 1.3 : 1.45) // 1.45 keeps the drum clear of the front gifts
+      place(c, 0, 0)
+    }
+    if (findAccessory(cfg, 'cottage')) {
+      const g = glb('cottage', 0.36)
+      if (g) Object.assign(g, glowWindows(g.object))
+      const c = g ?? buildCottage(mulberry32(cfg.scene.seed + 8))
+      const nearTree = tree && !carousel
+      place(c, nearTree ? 0.62 : 0.6, nearTree ? -0.58 : -0.52, -0.75)
+      if (!g && nearTree) c.object.scale.setScalar(0.85)
+    }
+    if (findAccessory(cfg, 'elves')) place(buildElves(), 0.48, 0.62, -0.4)
+    if (findAccessory(cfg, 'shooting-star')) place(buildShootingStar(mulberry32(cfg.scene.seed + 9)), 0, 0)
     const train = findAccessory(cfg, 'train')
+    const sleigh = findAccessory(cfg, 'sleigh')
     if (train) {
       this.train = buildTrain(train.variant, train.speed, rng, lib)
+      place(this.train, 0, 0)
+    } else if (sleigh) {
+      // Train and sleigh share the loop; the editor keeps them exclusive (train wins in a crafted link).
+      this.train = buildSleighRide(sleigh.speed, mulberry32(cfg.scene.seed + 10), lib)
       place(this.train, 0, 0)
     }
     if (findAccessory(cfg, 'santa')) place(glb('santa', 0.5) ?? buildSanta(), -0.72, 0.32, -Math.PI / 2 + 0.5)
     if (findAccessory(cfg, 'reindeer')) place(glb('reindeer', 0.44) ?? buildReindeer(), 0.74, 0.28, -2.21)
     if (findAccessory(cfg, 'snowman')) {
       const g = glb('snowman', 0.46)
-      if (g) place(g, -0.62, -0.5, -Math.PI / 2 + 0.4)
+      // v1 position (back-left) unless a second big piece took it — then front-left.
+      const [sx, sz, sr] = backLeftTaken ? [-0.84, -0.08, 0.2] : [-0.62, -0.5, 0.4]
+      if (g) place(g, sx, sz, -Math.PI / 2 + sr)
       else {
         const b = buildSnowman()
         const wrap = new THREE.Group()
         wrap.add(b.object)
-        wrap.rotation.y = 0.4
-        place({ object: wrap }, -0.62, -0.5)
+        wrap.rotation.y = sr
+        place({ object: wrap }, sx, sz)
       }
     }
     if (findAccessory(cfg, 'gift-box')) {

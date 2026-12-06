@@ -34,6 +34,13 @@ export const Accessory = z.discriminatedUnion('type', [
   z.object({ type: z.literal('reindeer') }),
   z.object({ type: z.literal('gift-box') }),
   z.object({ type: z.literal('snowman') }),
+  // v2 (additive — older builds drop unknown types via migrate(), so links stay compatible)
+  z.object({ type: z.literal('carousel') }),
+  z.object({ type: z.literal('cottage') }),
+  z.object({ type: z.literal('shooting-star') }),
+  z.object({ type: z.literal('elves') }),
+  // Santa's flying sleigh — the alternative to the train (UI keeps them exclusive)
+  z.object({ type: z.literal('sleigh'), speed: z.number().min(0.2).max(3) }),
 ])
 export type Accessory = z.infer<typeof Accessory>
 export type AccessoryType = Accessory['type']
@@ -96,7 +103,10 @@ export function defaultConfig(): SceneConfig {
   }
 }
 
-const KNOWN_ACCESSORIES = new Set(['christmas-tree', 'train', 'santa', 'reindeer', 'gift-box', 'snowman'])
+const KNOWN_ACCESSORIES = new Set([
+  'christmas-tree', 'train', 'santa', 'reindeer', 'gift-box', 'snowman',
+  'carousel', 'cottage', 'shooting-star', 'elves', 'sleigh',
+])
 
 /**
  * Bring any stored payload up to the current schema before validation.

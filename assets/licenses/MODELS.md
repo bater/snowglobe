@@ -1,8 +1,8 @@
 # Snow-globe model licenses and provenance
 
-Verified and installed: 2026-12-06. Six models from Kenney’s Holiday Kit 2.0. All are **CC0-1.0**; attribution is optional.
+Verified and installed: 2026-12-06. Ten models from Kenney’s Holiday Kit 2.0. All are **CC0-1.0**; attribution is optional.
 
-The selected style is cute painted/carved wooden Christmas toys: chunky silhouettes, simple faces and one shared solid-color palette. The meshes retain visible low-poly facets; these are not felt/wool-textured models. Choosing one kit keeps the six installed pieces consistent.
+The selected style is cute painted/carved wooden Christmas toys: chunky silhouettes, simple faces and one shared solid-color palette. The meshes retain visible low-poly facets; these are not felt/wool-textured models. Choosing one kit keeps the ten installed pieces consistent.
 
 ## Installed models
 
@@ -16,12 +16,18 @@ Source for every row: [Kenney — Holiday Kit](https://kenney.nl/assets/holiday-
 | `gift.glb` | `present-b-round.glb` | 31,672 | 238 | `+z` | Round green gift box with a broad tan ribbon and looped bow; softer silhouette than a cube. |
 | `train-engine.glb` | `train-locomotive.glb` | 56,516 | 740 | `+x` | Compact red steam engine with a round boiler and big simple wheels; a wooden toy train. |
 | `train-car.glb` | `train-wagon-short.glb` | 45,464 | 536 | `+x` | Short red carriage with the same roof, wheels and palette as the locomotive. |
+| `cottage.glb` | assembled cabin modules; see v2 assembly below | 109,184 | 2,484 | `+z` | Two-by-two log cabin, green trim, two bay windows, wreath, pitched snow roof and chimney; original painted-wood palette. |
+| `sleigh.glb` | `sled.glb` | 31,976 | 236 | `+z` | Empty wooden sled with curled runners and dark metal tips; matches the carved wooden toys. |
+| `lantern.glb` | `lantern.glb` | 29,724 | 172 | `+z` | Faceted dark lantern post with a warm yellow lamp; original kit prop. |
+| `candy-cane.glb` | `candy-cane-red.glb` | 23,132 | 84 | `+z` | Chunky red-and-white striped hooked candy cane; original kit prop. |
+| `tree-classic.glb` | `tree-decorated.glb` | 61,880 | 670 | `+z` | Broad green tiers, chunky baubles and a star, without snow; original painted wooden-toy palette. +Z shows the broad star face. |
+| `tree-pine.glb` | `tree-snow-b.glb` | 43,420 | 374 | `+z` | Layered snowy evergreen with a chunky trunk and low-poly facets; same kit palette. +Z is the display convention; no unique front. |
 
-Combined GLB size: **328,476 bytes** (328.476 KB, decimal), **3,749 triangles**. Every file is below 600,000 bytes and 15,000 triangles; total is below 3,000,000 bytes.
+Combined GLB size: **522,492 bytes** (522.492 KB, decimal), **6,725 triangles** across all ten models. Every file is below 300,000 bytes and 15,000 triangles; total is below 3,000,000 bytes. The four v2 additions contribute **194,016 bytes** and **2,976 triangles**. Triangle counts include each placed mesh instance; the cottage stores 1,440 unique mesh triangles and renders 2,484.
 
 ## Attribution text
 
-The following optional attribution applies individually to **reindeer, christmas-tree, snowman, gift, train-engine and train-car**:
+The following optional attribution applies individually to **reindeer, christmas-tree, snowman, gift, train-engine, train-car, cottage, sleigh, lantern and candy-cane**:
 
 > Holiday Kit by Kenney (https://kenney.nl/assets/holiday-kit), CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). GLBs optimized; palette textures embedded and resized.
 
@@ -36,9 +42,9 @@ Original creator-supplied license: [kenney-holiday-kit-LICENSE.txt](kenney-holid
 - Source models: `Models/GLB format/`; external palette: `Models/GLB format/Textures/colormap.png`.
 - Archive SHA-256: `fde4d514d7297388d98058e8933ff614e071886f7ce57f9aea4b00d7698dd769`.
 
-The ZIP was treated as data. Only selected GLBs, their PNG palette and the license were extracted after checking paths, file types and sizes. No code from downloaded model archives was executed. Only final GLBs and the requested manifest were installed in `public/models/`.
+For the original six models, the ZIP was treated as data. Only selected GLBs, their PNG palette and the license were extracted after checking paths, file types and sizes. No code from downloaded model archives was executed. Only final GLBs and the requested manifest were installed in `public/models/`.
 
-## Conversion and verification
+## Original six models: conversion and verification
 
 Tool: `@gltf-transform/cli` 4.5.1. Each selected source was processed with:
 
@@ -87,3 +93,57 @@ No assets from these Santa candidates were installed. The optional matching trai
 | `gift.glb` | `35512dbe4320245029b4e0414260a712aa69846912c3f85359c396b8be84eeff` |
 | `train-engine.glb` | `0fe588347a6ce781261eecf1150f6a1081bfacd2ebac5e0fa7198b2e70aee900` |
 | `train-car.glb` | `c8d2904f6bb8e3252c86c9cbe3ff7f188d00e33477e95b4a590143c28705f168` |
+| `cottage.glb` | `6ae9e2cce0df9544c2feee9c20f095e5d3646aac38a97ec1e54843e622f6483a` |
+| `sleigh.glb` | `f794282e6034c92bc8b821e2076879a71212dbf1322dc8dcf3ce29f7ec07b390` |
+| `lantern.glb` | `6354cb06038e451080b827e5226bbd94f4c01dbaa22cfe177c784b9ee4c4ad7c` |
+| `candy-cane.glb` | `4e06c1721cfa43cc5178659be2010342c1ef66b4b48aafbd703b1ba1def604a5` |
+| `tree-classic.glb` | `985ccd5fa9492c425a3a0378bc162bd609d3cd06e216aa9310f8a11c9dc4e2e5` |
+| `tree-pine.glb` | `aefd2782eac30e2d12dfa6cb1fa64e3ead2e147508dd62dbe024234d8c716b7b` |
+
+## V2 additions: full kit, assembly and verification
+
+Added and verified: 2026-12-06. All four requested items were available in the same Holiday Kit 2.0; none was skipped. The pack has no complete cabin GLB, so `cottage.glb` is a static assembly of the creator's modular pieces. `sleigh.glb` uses the empty `sled.glb`, not a separate Santa character.
+
+The full ZIP was downloaded from the creator's OpenGameArt archive URL listed above after the Kenney download endpoint returned HTTP 403. Its SHA-256 is the same `fde4d514d7297388d98058e8933ff614e071886f7ce57f9aea4b00d7698dd769` as the original installation. All 518 archive entries (10,600,217 uncompressed bytes) were checked for unsafe paths, symlinks and excessive sizes, then unzipped into `/private/tmp/claude-501/s/708837725746/scratchpad/models-dl/kenney-full/`. Downloaded content was treated as untrusted data; no downloaded scripts or executables were run.
+
+The new scripts are separate from the downloaded data, under `/private/tmp/claude-501/s/708837725746/scratchpad/models-v2-tools/`; temporary exports, inspect/validate logs, checksums and rendered previews are under the sibling `models-v2-work/` directory. `build.mjs` assembles and exports with `@gltf-transform/core`, `@gltf-transform/extensions` and `@gltf-transform/functions` 4.5.1. `cottage-assembly.json` records every piece's transform.
+
+### Cottage assembly
+
+One scene and one root node contain a two-by-two-wall-unit cabin. The floor rests at Y=0. The closed door and front bay window face **+Z**; the second bay window faces **+X**. Original meshes, colors and facets are retained. Components share mesh data within the GLB; no external model references or GPU-instancing extension are required.
+
+| Original kit piece | Instances | Use |
+| --- | ---: | --- |
+| `floor-wood.glb` | 1 | Floor scaled to 2 × 2 units. |
+| `cabin-door-rotate.glb` | 1 | Front doorway and closed door; source animation omitted for a static prop. |
+| `cabin-window-large.glb` | 2 | Front and right bay windows. |
+| `cabin-wall.glb` | 4 | Rear and side log walls. |
+| `cabin-wall-wreath.glb` | 1 | Left wall with original decorative wreath. |
+| `cabin-corner-bottom.glb` | 4 | Corner posts with green bases. |
+| `cabin-roof-snow.glb` | 3 | Snow-covered pitched roof panels. |
+| `cabin-roof-snow-chimney.glb` | 1 | Matching roof panel with integrated chimney. |
+| `cabin-wall-roof.glb` | 4 | Two half-gables at each end. |
+
+Roof panels are scaled along their ridge direction from 1.4 to 1.2 units so adjacent panels meet without overlapping coplanar surfaces. The front/rear roof overhang is 0.2 units. No geometry simplification was applied.
+
+**Window material:** the source bay-window panes were part of the shared `colormap` primitive. Their six existing glass triangles per bay window were isolated into a separate primitive with material name exactly **`window`** (12 rendered pane triangles across the two instances). Frame, wood, snow and chimney retain `colormap`. The window material is opaque, uses the original embedded palette, and has zero default emission; the app can set its emissive color/intensity at night. A Three.js night preview confirmed only the pane faces glow. The door's small upper openings have no glass geometry and are not assigned the window material. The other three props have only `colormap`, with no `window` material.
+
+### Facing and validation
+
+- **Cottage `+z`**: the entrance door faces +Z.
+- **Sleigh `+z`**: the upward-curled runner noses point +Z.
+- **Lantern `+z`**: display convention for a rotationally symmetric standing lantern, with no unique front.
+- **Candy cane `+z`**: broad hooked silhouette lies in the XY plane; +Z is the display front, with −Z equivalent.
+
+Each new GLB embeds one 512 × 512 PNG palette, has no external image or buffer URIs, and is below 300,000 bytes. Deduplication, welding, pruning and buffer consolidation were applied; no Draco, meshopt, quantization or simplification was used. The only extension is optional `KHR_texture_transform`.
+
+For each of the four staged outputs, the following commands were run with Node 22 and the installed `@gltf-transform/cli` 4.5.1:
+
+```sh
+npx --no-install @gltf-transform/cli inspect MODEL.glb
+npx --no-install @gltf-transform/cli validate MODEL.glb
+```
+
+All eight commands succeeded. All four validations reported **no errors, warnings, infos or hints**. An independent GLB parser verified binary headers, embedded images and dimensions, size limits, triangle counts including repeated nodes, the `window` material, and absence of external dependencies and forbidden compression. All four assets were loaded and rendered in an isolated Three.js **0.187.0** WebGL viewer from four camera positions; the cottage was also checked with warm emissive windows at night. This viewer is separate from the concurrently edited app.
+
+The six existing GLB SHA-256 checksums and existing manifest entry text remain unchanged. Only the four new GLBs, additive manifest entries and this license/provenance document were installed in the project.

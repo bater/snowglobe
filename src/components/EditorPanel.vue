@@ -13,28 +13,49 @@ defineEmits<{ toggle: []; share: []; preview: []; copyJson: [] }>()
 const DEFAULTS: Record<AccessoryType, Accessory> = {
   'christmas-tree': { type: 'christmas-tree', variant: 'classic' },
   train: { type: 'train', variant: 'steam-red', speed: 1 },
+  sleigh: { type: 'sleigh', speed: 1 },
   santa: { type: 'santa' },
   reindeer: { type: 'reindeer' },
   'gift-box': { type: 'gift-box' },
   snowman: { type: 'snowman' },
+  carousel: { type: 'carousel' },
+  cottage: { type: 'cottage' },
+  'shooting-star': { type: 'shooting-star' },
+  elves: { type: 'elves' },
 }
 const items: Array<{ type: AccessoryType; label: () => string; icon: string }> = [
   { type: 'christmas-tree', label: () => t('tree'), icon: '🎄' },
   { type: 'train', label: () => t('train'), icon: '🚂' },
+  { type: 'sleigh', label: () => t('sleigh'), icon: '🛷' },
   { type: 'santa', label: () => t('santa'), icon: '🎅' },
   { type: 'reindeer', label: () => t('reindeer'), icon: '🦌' },
   { type: 'gift-box', label: () => t('gifts'), icon: '🎁' },
   { type: 'snowman', label: () => t('snowman'), icon: '⛄' },
+  { type: 'carousel', label: () => t('carousel'), icon: '🎠' },
+  { type: 'cottage', label: () => t('cottage'), icon: '🏠' },
+  { type: 'shooting-star', label: () => t('shootingStar'), icon: '🌠' },
+  { type: 'elves', label: () => t('elves'), icon: '🧝' },
 ]
 
 const acc = computed(() => cfg.value.scene.accessories)
 const has = (type: AccessoryType) => acc.value.some((a) => a.type === type)
 function toggle(type: AccessoryType) {
   const list = cfg.value.scene.accessories
-  cfg.value.scene.accessories = has(type) ? list.filter((a) => a.type !== type) : [...list, structuredClone(DEFAULTS[type])]
+  if (has(type)) {
+    cfg.value.scene.accessories = list.filter((a) => a.type !== type)
+    return
+  }
+  // Train and sleigh share the circular route: picking one removes the other (keeping its speed).
+  const rival = EXCLUSIVE[type]
+  const prev = rival && list.find((a) => a.type === rival)
+  const added = structuredClone(DEFAULTS[type])
+  if (prev && 'speed' in prev && 'speed' in added) added.speed = prev.speed
+  cfg.value.scene.accessories = [...list.filter((a) => a.type !== rival), added]
 }
 const tree = computed(() => acc.value.find((a) => a.type === 'christmas-tree') as Extract<Accessory, { type: 'christmas-tree' }> | undefined)
+const EXCLUSIVE: Partial<Record<AccessoryType, AccessoryType>> = { train: 'sleigh', sleigh: 'train' }
 const train = computed(() => acc.value.find((a) => a.type === 'train') as Extract<Accessory, { type: 'train' }> | undefined)
+const sleigh = computed(() => acc.value.find((a) => a.type === 'sleigh') as Extract<Accessory, { type: 'sleigh' }> | undefined)
 
 const reshuffle = () => (cfg.value.scene.seed = Math.floor(Math.random() * 2 ** 31))
 </script>
@@ -96,6 +117,11 @@ const reshuffle = () => (cfg.value.scene.seed = Math.floor(Math.random() * 2 ** 
             <output>{{ train.speed.toFixed(1) }}×</output>
           </label>
         </template>
+        <label v-if="sleigh" class="row">
+          <span>{{ t('trainSpeed') }}</span>
+          <input v-model.number="sleigh.speed" type="range" min="0.2" max="3" step="0.1" />
+          <output>{{ sleigh.speed.toFixed(1) }}×</output>
+        </label>
       </section>
 
       <section>

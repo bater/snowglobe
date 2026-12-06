@@ -236,9 +236,54 @@ export function buildTree(variant: 'classic' | 'snowy' | 'pine', rng: Rng): Buil
     pulse: () => (pulse = 1),
   }
 }
+/**
+ * Dress a plain GLB tree (pine) with a gold star and twinkling fairy lights spiralling around
+ * its silhouette, so it matches the decorated variants and pulses with the music.
+ */
+export function decorateGlbTree(holder: THREE.Object3D): Built {
+  const box = new THREE.Box3().setFromObject(holder)
+  const h = box.max.y
+  const r = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2
+  const lightGeo = new THREE.SphereGeometry(0.018, 8, 6)
+  const mats = ['#ffd27a', '#fff1c9', '#ffb35c'].map((c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.5 }))
+  const lights = new THREE.Group()
+  const N = 54
+  for (let i = 0; i < N; i++) {
+    const f = i / N
+    const y = h * (0.12 + f * 0.78)
+    const rr = r * (1 - f * 0.92) * 0.9 + 0.02
+    const a = f * Math.PI * 2 * 5
+    lights.add(mesh(lightGeo, mats[i % 3]!, Math.cos(a) * rr, y, Math.sin(a) * rr))
+  }
+  const shape = new THREE.Shape()
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + Math.PI / 2
+    const rad = i % 2 === 0 ? 0.11 : 0.045
+    if (i === 0) shape.moveTo(Math.cos(a) * rad, Math.sin(a) * rad)
+    else shape.lineTo(Math.cos(a) * rad, Math.sin(a) * rad)
+  }
+  const starGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.025, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 1 })
+  starGeo.center()
+  const star = mesh(starGeo, std('#ffd35a', { emissive: '#ffb020', emissiveIntensity: 1.2, metalness: 0.6, roughness: 0.3 }), 0, h + 0.06, 0)
+  // Holder subtree is a shared GLB clone (skipped by disposeObject); keep our own meshes outside it.
+  const g = new THREE.Group()
+  g.add(holder, lights, star)
+  let pulse = 0
+  return {
+    object: g,
+    update: (t, dt) => {
+      star.rotation.y = t * 0.6
+      pulse = Math.max(0, pulse - dt * 3)
+      mats.forEach((m, i) => (m.emissiveIntensity = (0.9 + 0.6 * Math.sin(t * 2.2 + i * 2.1)) * lightBoost + pulse * (i === 0 ? 2.5 : 1.2)))
+    },
+    pulse: () => (pulse = 1),
+  }
+}
+
 /** Set by lighting (night makes the fairy lights glow brighter). */
 let lightBoost = 1
 export const setLightBoost = (v: number) => (lightBoost = v)
+export const getLightBoost = () => lightBoost
 
 // ───────────────────────── Train ─────────────────────────
 

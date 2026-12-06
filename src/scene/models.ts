@@ -5,7 +5,9 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
-export type ModelKey = 'santa' | 'reindeer' | 'christmas-tree' | 'snowman' | 'gift' | 'train-engine' | 'train-car'
+export type ModelKey =
+  | 'santa' | 'reindeer' | 'christmas-tree' | 'snowman' | 'gift' | 'train-engine' | 'train-car'
+  | 'cottage' | 'sleigh' | 'lantern' | 'candy-cane' | 'tree-classic' | 'tree-pine'
 type Axis = '+x' | '-x' | '+z' | '-z'
 interface Entry {
   file: string
