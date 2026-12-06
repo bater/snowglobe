@@ -5,7 +5,7 @@
 import * as THREE from 'three'
 import { buildReindeer, buildSanta, getLightBoost } from './builders'
 import type { ModelLibrary } from './models'
-import { mesh, std, type Built, type Rng } from './util'
+import { mesh, mulberry32, std, type Built, type Rng } from './util'
 
 const GOLD = () => std('#d9b25c', { metalness: 1, roughness: 0.3 })
 const warmGlow = (c = '#ffd27a') => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.5 })
@@ -237,6 +237,117 @@ export function glowWindows(obj: THREE.Object3D): Pick<Built, 'update' | 'dispos
     },
     // The GLB subtree is shared (skipped by disposeObject), so these clones are ours to free.
     dispose: () => mats.forEach((m) => m.dispose()),
+  }
+}
+
+// ───────────────────────── Christmas village (large globe) ─────────────────────────
+
+const BULB_COLORS = ['#ff5a4f', '#ffd25a', '#59c97a', '#6aa8ff', '#fff1c9']
+
+/**
+ * Three cottages dressed for Christmas: a ring of twinkling string lights under each roof, a door
+ * wreath, a little lit tree, lanterns and candy canes. Positions are in content coordinates
+ * (y = 0 snow), clustered in the back-right so the front stays free for the characters.
+ */
+export function buildVillage(rng: Rng, lib?: ModelLibrary): Built {
+  const g = new THREE.Group()
+  const updates: Array<NonNullable<Built['update']>> = []
+  const pulses: Array<() => void> = []
+  const disposers: Array<() => void> = []
+  const bulbGeo = new THREE.SphereGeometry(0.011, 8, 6)
+  const bulbMats = BULB_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.6 }))
+  const pine = std('#2f6b3a', { roughness: 0.8 })
+  const berry = std('#c8423b', { roughness: 0.5 })
+  // Each house faces a point in front of the globe so the decorated fronts are toward the viewer.
+  const houses: Array<{ x: number; z: number; h: number }> = [
+    // On an inner arc (r ≈ 0.75-0.8): clear of the train track (inner rail ≈ 1.07), the centerpiece
+    // (≤ 0.5) and the character spots, which give up the back-right corner to the village.
+    { x: 0.6, z: -0.47, h: 0.3 },
+    { x: 0.79, z: -0.12, h: 0.25 },
+    { x: 0.3, z: -0.71, h: 0.26 },
+  ]
+  for (const [i, hs] of houses.entries()) {
+    const holder = new THREE.Group() // posed after the house is measured in its own (unrotated) frame
+    const model = lib?.instance('cottage', hs.h)
+    let house: THREE.Object3D
+    if (model) {
+      const glow = glowWindows(model)
+      updates.push(glow.update!)
+      disposers.push(glow.dispose!)
+      house = model
+    } else {
+      const b = buildCottage(mulberry32(Math.floor(rng() * 2 ** 31)))
+      b.object.rotation.y = Math.PI / 2 // procedural cottage faces +z; turn it to +x like the GLB
+      b.object.scale.setScalar(hs.h / 0.36)
+      if (b.update) updates.push(b.update)
+      house = b.object
+    }
+    holder.add(house)
+    holder.updateMatrixWorld(true)
+    const box = new THREE.Box3().setFromObject(house)
+    holder.position.set(hs.x, 0, hs.z)
+    holder.rotation.y = Math.atan2(-(1.4 - hs.z), -hs.x) + (rng() - 0.5) * 0.3
+    g.add(holder)
+    const H = box.max.y
+    // String lights: a sagging ring around the house just under the eaves.
+    const eave = H * 0.56
+    const pad = 0.012
+    const corners: Array<[number, number]> = [
+      [box.max.x + pad, box.min.z - pad], [box.max.x + pad, box.max.z + pad],
+      [box.min.x - pad, box.max.z + pad], [box.min.x - pad, box.min.z - pad],
+    ]
+    const bulbs: THREE.Mesh[] = []
+    for (let e = 0; e < 4; e++) {
+      const [x0, z0] = corners[e]!
+      const [x1, z1] = corners[(e + 1) % 4]!
+      const len = Math.hypot(x1 - x0, z1 - z0)
+      const n = Math.max(4, Math.round(len / 0.032))
+      for (let k = 0; k < n; k++) {
+        const f = (k + 0.5) / n
+        const sag = Math.sin(f * Math.PI) * 0.018
+        const b = mesh(bulbGeo, bulbMats[(k + e * 2 + i) % bulbMats.length]!, x0 + (x1 - x0) * f, eave - sag, z0 + (z1 - z0) * f)
+        b.userData.noShadow = true
+        holder.add(b)
+        bulbs.push(b)
+      }
+    }
+    // Wreath on the front, above the door line.
+    const wreath = mesh(new THREE.TorusGeometry(0.026, 0.01, 8, 16), pine, box.max.x + 0.012, H * 0.42, (box.min.z + box.max.z) / 2)
+    wreath.rotation.y = Math.PI / 2
+    holder.add(wreath)
+    holder.add(mesh(new THREE.SphereGeometry(0.008, 6, 6), berry, box.max.x + 0.02, H * 0.42 - 0.024, (box.min.z + box.max.z) / 2))
+    // Lanterns and candy canes by the front door.
+    const side = i % 2 === 0 ? 1 : -1
+    const lantern = lib?.instance('lantern', 0.09)
+    if (lantern) {
+      lantern.position.set(box.max.x + 0.05, 0, -side * (box.max.z * 0.6))
+      holder.add(lantern)
+    }
+    const cane = lib?.instance('candy-cane', 0.1)
+    if (cane) {
+      cane.position.set(box.max.x + 0.06, 0, side * (box.max.z * 0.35))
+      cane.rotation.y = rng() * Math.PI
+      holder.add(cane)
+    }
+    // Twinkle: each bulb fades on its own little rhythm.
+    const phases = bulbs.map(() => rng() * Math.PI * 2)
+    let pulse = 0
+    pulses.push(() => (pulse = 1))
+    updates.push((t, dt) => {
+      pulse = Math.max(0, pulse - dt * 2.5)
+      const boost = getLightBoost()
+      for (let k = 0; k < bulbs.length; k++) {
+        const m = bulbs[k]!
+        m.scale.setScalar(0.85 + 0.25 * (0.5 + 0.5 * Math.sin(t * 2.2 + phases[k]!)) + pulse * 0.2)
+      }
+      for (const m of bulbMats) m.emissiveIntensity = 1.6 * boost + pulse * 1.2
+    })
+  }
+  return {
+    object: g,
+    update: (t, dt) => updates.forEach((u) => u(t, dt)),
+    pulse: () => pulses.forEach((p) => p()),
+    dispose: () => disposers.forEach((d) => d()),
   }
 }
 

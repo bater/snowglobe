@@ -70,6 +70,9 @@ export function buildGround(rng: Rng): THREE.Group {
     const d = mesh(drift, snow, Math.cos(a) * r, GROUND_Y - 0.01, Math.sin(a) * r)
     const s = 0.12 + rng() * 0.18
     d.scale.set(s * 1.6, s * 0.35, s)
+    // keep the whole drift on the floor disc (radius ≈ 1.51) so it never pokes through the glass
+    const rr = Math.min(r, 1.42 - s * 1.6)
+    d.position.set(Math.cos(a) * rr, GROUND_Y - 0.01, Math.sin(a) * rr)
     d.rotation.y = rng() * Math.PI
     d.receiveShadow = true
     g.add(d)
@@ -354,7 +357,13 @@ function wheels(g: THREE.Group, xs: number[], list: THREE.Mesh[]) {
     }
 }
 
-export function buildTrain(variant: 'steam-red' | 'steam-green', speed: number, rng: Rng, lib?: ModelLibrary): Built {
+/**
+ * @param carCount wagons behind the engine (small globe 2, medium 3, large 5)
+ * @param giftCar  index of an open wagon heaped with presents, or -1 for none
+ */
+export function buildTrain(
+  variant: 'steam-red' | 'steam-green', speed: number, rng: Rng, lib?: ModelLibrary, carCount = 2, giftCar = -1,
+): Built {
   const root = new THREE.Group()
   root.add(buildTrack())
   const main = variant === 'steam-red' ? '#b3122a' : '#1f5d3a'
@@ -383,10 +392,32 @@ export function buildTrain(variant: 'steam-red' | 'steam-green', speed: number, 
   engine.add(chimneyTop)
 
   const cars: THREE.Group[] = [engine]
-  for (let c = 0; c < 2; c++) {
+  const giftWagons = new Set<THREE.Group>()
+  for (let c = 0; c < carCount; c++) {
     const car = new THREE.Group()
     car.add(mesh(new THREE.BoxGeometry(0.22, 0.03, 0.11), black, 0, 0.05, 0))
-    if (c === 0) {
+    if (c === giftCar) {
+      giftWagons.add(car)
+      // open wagon heaped with presents (Kenney gifts when available)
+      const wall = std(main, { roughness: 0.4 })
+      car.add(mesh(new THREE.BoxGeometry(0.21, 0.012, 0.115), wall, 0, 0.072, 0))
+      for (const z of [-0.055, 0.055]) car.add(mesh(new THREE.BoxGeometry(0.21, 0.055, 0.008), wall, 0, 0.1, z))
+      for (const x of [-0.101, 0.101]) car.add(mesh(new THREE.BoxGeometry(0.008, 0.055, 0.11), wall, x, 0.1, 0))
+      for (const z of [-0.06, 0.06]) car.add(mesh(new THREE.BoxGeometry(0.215, 0.008, 0.008), gold, 0, 0.128, z))
+      const cols = ['#e8c35a', '#c8102e', '#f4f4f4', '#2a5bd7', '#3f8a55', '#c8102e']
+      const heap: Array<[number, number, number, number]> = [
+        [-0.06, 0.08, -0.025, 0.055], [0.0, 0.08, 0.022, 0.06], [0.06, 0.08, -0.02, 0.05],
+        [-0.055, 0.08, 0.028, 0.045], [0.055, 0.08, 0.028, 0.048], [-0.015, 0.135, -0.005, 0.05], [0.04, 0.128, 0.0, 0.04],
+      ]
+      heap.forEach(([x, y, z, sz], k) => {
+        const kenney = lib?.instance('gift', sz)
+        const b = kenney ?? new THREE.Group().add(mesh(new THREE.BoxGeometry(sz, sz, sz), std(cols[k % cols.length]!), 0, sz / 2, 0))
+        b.position.set(x, y, z)
+        b.rotation.y = rng() * Math.PI
+        if (k >= 5) b.rotation.z = (rng() - 0.5) * 0.4 // top of the pile sits a little askew
+        car.add(b)
+      })
+    } else if (!lib && c === 0) {
       // open wagon with presents
       car.add(mesh(new THREE.BoxGeometry(0.2, 0.07, 0.11), std(second, { roughness: 0.45 }), 0, 0.1, 0))
       const cols = ['#e8c35a', '#c8102e', '#f4f4f4', '#2a5bd7']
@@ -423,6 +454,7 @@ export function buildTrain(variant: 'steam-red' | 'steam-green', speed: number, 
     wheelList.length = 0
   }
   const carModels = cars.slice(1).map((car) => {
+    if (giftWagons.has(car)) return null
     const m = lib?.instance('train-car', 0.24, true) ?? null
     swap(car, m)
     return m
@@ -445,7 +477,7 @@ export function buildTrain(variant: 'steam-red' | 'steam-green', speed: number, 
   const tmp = new THREE.Vector3()
   let omega = 0.32 * speed
   let angle = 0
-  const gaps = [0, 0.29, 0.53]
+  const gaps = cars.map((_, i) => (i === 0 ? 0 : 0.29 + (i - 1) * 0.24)) // arc-length offsets behind the engine
 
   return {
     object: root,
@@ -602,12 +634,12 @@ export function buildReindeer(): Built {
   }
 }
 
-export function buildGifts(rng: Rng): Built {
+export function buildGifts(rng: Rng, at?: ReadonlyArray<readonly [number, number, number]>): Built {
   const g = new THREE.Group()
   const pairs: Array<[string, string]> = [
     ['#c8102e', '#e8c35a'], ['#1f6d3c', '#f5f1e6'], ['#f5f1e6', '#c8102e'], ['#2a4fb0', '#e8c35a'], ['#e8c35a', '#8f1424'],
   ]
-  const spots: Array<[number, number, number]> = [
+  const spots: ReadonlyArray<readonly [number, number, number]> = at ?? [
     [-0.42, 0.8, 0.13], [0, 0.88, 0.12], [0.42, 0.8, 0.11], [0.6, 0.72, 0.09], [-0.6, 0.72, 0.075],
   ]
   spots.forEach(([x, z, s], i) => {
