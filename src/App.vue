@@ -8,6 +8,7 @@ import { defaultConfig, type SceneConfig } from './schema/scene'
 import { SnowglobeRenderer, type Quality } from './scene/renderer'
 import { backupDraft, keepGift, listKept, loadDraft, remix, removeKept, saveDraft, type KeptGift } from './share/library'
 import { loadShare, readShareRef, saveShare } from './share/store'
+import { track } from './analytics'
 
 type Mode = 'loading' | 'editor' | 'viewer' | 'error'
 
@@ -246,13 +247,20 @@ async function share() {
     lastLink.value = url // always visible, even if share/clipboard is unavailable (in-app browsers)
     const shareData = { title: 'Snowglobe Studio', text: t('giftFor'), url }
     try {
-      if (isTouch && navigator.share) await navigator.share(shareData)
-      else {
+      if (isTouch && navigator.share) {
+        await navigator.share(shareData)
+        track('share', { method: 'native_share' })
+      } else {
         await navigator.clipboard.writeText(url)
+        track('share', { method: 'copy_link' })
         say(t('linkReady'))
       }
     } catch (e) {
-      if ((e as Error)?.name !== 'AbortError') say(t('copyManually'))
+      if ((e as Error)?.name !== 'AbortError') {
+        // Link is still shown on screen for manual copying.
+        track('share', { method: 'manual_copy' })
+        say(t('copyManually'))
+      }
     }
   } catch (e) {
     console.error(e)
