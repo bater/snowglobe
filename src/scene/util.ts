@@ -75,15 +75,89 @@ export function gradientTexture(top: string, bottom: string, glow?: string): THR
 }
 
 export function snowflakeTexture(): THREE.CanvasTexture {
+  return snowTexture('dot')
+}
+
+export type SnowTex = 'dot' | 'flakeA' | 'flakeB' | 'sparkle'
+
+/** Hand-drawn particle sprites: a soft dot, two six-armed crystal flakes and a four-point sparkle. */
+export function snowTexture(kind: SnowTex): THREE.CanvasTexture {
+  const S = kind === 'dot' ? 64 : 128
   const c = document.createElement('canvas')
-  c.width = c.height = 64
+  c.width = c.height = S
   const g = c.getContext('2d')!
-  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32)
-  grad.addColorStop(0, 'rgba(255,255,255,1)')
-  grad.addColorStop(0.35, 'rgba(255,255,255,0.85)')
-  grad.addColorStop(1, 'rgba(255,255,255,0)')
-  g.fillStyle = grad
-  g.fillRect(0, 0, 64, 64)
+  const m = S / 2
+  if (kind === 'dot') {
+    const grad = g.createRadialGradient(m, m, 0, m, m, m)
+    grad.addColorStop(0, 'rgba(255,255,255,1)')
+    grad.addColorStop(0.35, 'rgba(255,255,255,0.85)')
+    grad.addColorStop(1, 'rgba(255,255,255,0)')
+    g.fillStyle = grad
+    g.fillRect(0, 0, S, S)
+  } else if (kind === 'sparkle') {
+    const grad = g.createRadialGradient(m, m, 0, m, m, m * 0.6)
+    grad.addColorStop(0, 'rgba(255,255,255,1)')
+    grad.addColorStop(0.25, 'rgba(255,255,255,0.6)')
+    grad.addColorStop(1, 'rgba(255,255,255,0)')
+    g.fillStyle = grad
+    g.fillRect(0, 0, S, S)
+    g.fillStyle = '#fff'
+    for (const [len, w] of [[m * 0.95, 16], [m * 0.55, 11]] as const) {
+      g.save()
+      g.translate(m, m)
+      if (len < m * 0.9) g.rotate(Math.PI / 4)
+      for (let k = 0; k < 4; k++) {
+        g.beginPath()
+        g.moveTo(-w, 0)
+        g.quadraticCurveTo(0, -w * 0.4, 0, -len)
+        g.quadraticCurveTo(0, -w * 0.4, w, 0)
+        g.fill()
+        g.rotate(Math.PI / 2)
+      }
+      g.restore()
+    }
+  } else {
+    // Six arms with little side branches; flakeA has round tips, flakeB V-branches and a hexagon heart.
+    const L = m * 0.86
+    g.strokeStyle = '#fff'
+    g.fillStyle = '#fff'
+    g.lineCap = 'round'
+    g.lineJoin = 'round'
+    g.lineWidth = S * 0.032
+    g.shadowColor = 'rgba(255,255,255,0.8)'
+    g.shadowBlur = S * 0.03
+    g.translate(m, m)
+    const branches = kind === 'flakeA' ? [[0.38, 0.2], [0.62, 0.17], [0.82, 0.11]] : [[0.3, 0.26], [0.58, 0.2]]
+    for (let a = 0; a < 6; a++) {
+      g.beginPath()
+      g.moveTo(0, 0)
+      g.lineTo(0, -L)
+      for (const [at, len] of branches) {
+        const y = -L * at!
+        const b = L * len!
+        g.moveTo(0, y)
+        g.lineTo(-b * 0.87, y - b * 0.5)
+        g.moveTo(0, y)
+        g.lineTo(b * 0.87, y - b * 0.5)
+      }
+      g.stroke()
+      if (kind === 'flakeA') {
+        g.beginPath()
+        g.arc(0, -L, S * 0.035, 0, Math.PI * 2)
+        g.fill()
+      }
+      g.rotate(Math.PI / 3)
+    }
+    if (kind === 'flakeB') {
+      g.beginPath()
+      for (let a = 0; a < 6; a++) g.lineTo(Math.sin((a * Math.PI) / 3) * L * 0.16, -Math.cos((a * Math.PI) / 3) * L * 0.16)
+      g.closePath()
+      g.stroke()
+    }
+    g.beginPath()
+    g.arc(0, 0, S * 0.03, 0, Math.PI * 2)
+    g.fill()
+  }
   const tex = new THREE.CanvasTexture(c)
   tex.colorSpace = THREE.SRGBColorSpace
   return tex

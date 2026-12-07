@@ -224,11 +224,11 @@ export class SnowglobeRenderer {
     if (changed('content', [structure, s.seed, this.modelsReady, s.globe.size])) this.buildContent(cfg)
     const tr = findAccessory(cfg, 'train') ?? findAccessory(cfg, 'sleigh')
     if (tr) this.train?.setSpeed?.(tr.speed)
-    if (changed('snow', [s.environment.snowIntensity, s.seed, q])) {
-      if (this.snow) this.swap(this.snow.points, null)
+    if (changed('snow', [s.environment.snowIntensity, s.environment.snowStyle, s.seed, q])) {
+      if (this.snow) this.swap(this.snow.object, null)
       const n = Math.round(s.environment.snowIntensity * (q === 'high' ? 1400 : 800))
-      this.snow = n > 0 ? new SnowSystem(n, mulberry32(s.seed + 3)) : null
-      if (this.snow) this.root.add(this.snow.points)
+      this.snow = n > 0 ? new SnowSystem(n, mulberry32(s.seed + 3), s.environment.snowStyle) : null
+      if (this.snow) this.root.add(this.snow.object)
     }
     if (changed('light', s.environment.lighting)) this.applyLighting(s.environment.lighting)
 
@@ -485,10 +485,10 @@ export class SnowglobeRenderer {
     if (!cfg) return
     // Rebuild all animated state, then simulate from 0 — the frame depends only on (config, t).
     this.buildContent(cfg)
-    if (this.snow) this.swap(this.snow.points, null)
+    if (this.snow) this.swap(this.snow.object, null)
     const n = Math.round(cfg.scene.environment.snowIntensity * (this.opts.quality === 'high' ? 1400 : 800))
-    this.snow = n > 0 ? new SnowSystem(n, mulberry32(cfg.scene.seed + 3)) : null
-    if (this.snow) this.root.add(this.snow.points)
+    this.snow = n > 0 ? new SnowSystem(n, mulberry32(cfg.scene.seed + 3), cfg.scene.environment.snowStyle) : null
+    if (this.snow) this.root.add(this.snow.object)
     const dt = 1 / 60
     for (let s = 0; s * dt < t; s++) this.step(s * dt, dt)
     this.controls.update()

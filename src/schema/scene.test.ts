@@ -42,6 +42,13 @@ describe('v2 accessories', () => {
     const v1 = JSON.parse(JSON.stringify(defaultConfig()))
     expect(parseConfig(v1)).toEqual(defaultConfig())
   })
+  it('snow style is optional and validated', () => {
+    const c = defaultConfig()
+    expect(c.scene.environment.snowStyle).toBeUndefined()
+    c.scene.environment.snowStyle = 'crystal'
+    expect(parseConfig(c)?.scene.environment.snowStyle).toBe('crystal')
+    expect(parseConfig({ ...c, scene: { ...c.scene, environment: { ...c.scene.environment, snowStyle: 'lava' } } })).toBeNull()
+  })
 })
 
 describe('sleigh', () => {

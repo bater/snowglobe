@@ -4,11 +4,11 @@ import { GLOBE_R, GROUND_Y } from './builders'
 import { SnowSystem } from './snow'
 import { mulberry32 } from './util'
 
-vi.mock('./util', async (orig) => ({ ...(await orig<typeof import('./util')>()), snowflakeTexture: () => new THREE.Texture() }))
+vi.mock('./util', async (orig) => ({ ...(await orig<typeof import('./util')>()), snowTexture: () => new THREE.Texture() }))
 
 describe('SnowSystem', () => {
-  it('keeps every flake inside the glass, even through shakes and frame hitches', () => {
-    const snow = new SnowSystem(600, mulberry32(42))
+  it.each(['soft', 'crystal', 'glitter'] as const)('keeps every %s flake inside the glass, even through shakes and frame hitches', (style) => {
+    const snow = new SnowSystem(600, mulberry32(42), style)
     const pos = snow.points.geometry.attributes.position!.array as Float32Array
     const rng = mulberry32(7)
     let t = 0

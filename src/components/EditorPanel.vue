@@ -105,6 +105,14 @@ const reshuffle = () => (cfg.value.scene.seed = Math.floor(Math.random() * 2 ** 
           <input v-model.number="cfg.scene.environment.snowIntensity" type="range" min="0" max="1" step="0.05" />
           <output>{{ Math.round(cfg.scene.environment.snowIntensity * 100) }}%</output>
         </label>
+        <div class="seg">
+          <button
+            v-for="v in ['soft', 'crystal', 'glitter'] as const"
+            :key="v"
+            :class="{ on: (cfg.scene.environment.snowStyle ?? 'soft') === v }"
+            @click="cfg.scene.environment.snowStyle = v"
+          >{{ { soft: '•', crystal: '❄︎', glitter: '✦' }[v] }} {{ t(`snow_${v}`) }}</button>
+        </div>
       </section>
 
       <section>

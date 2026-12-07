@@ -62,6 +62,8 @@ export const SceneConfig = z.object({
     environment: z.object({
       lighting: z.enum(['day', 'winter-night']),
       snowIntensity: z.number().min(0).max(1),
+      /** Optional so links made before snow styles existed stay valid; absent = 'soft'. */
+      snowStyle: z.enum(['soft', 'crystal', 'glitter']).optional(),
     }),
     accessories: z
       .array(Accessory)
