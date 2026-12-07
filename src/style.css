@@ -255,3 +255,17 @@ input[type='range'] { flex: 1; accent-color: var(--red); }
 .og-text .logo { font-size: 40px; }
 .og-text h1 { font-family: var(--hand); font-size: 76px; line-height: 0.98; margin: 22px 0 18px; transform: rotate(-2deg); }
 .og-text p { font-family: var(--hand); font-size: 32px; margin: 0; color: #ffe6b0; }
+
+/* v3.2: one-tap templates */
+.templates { display: flex; flex-wrap: wrap; gap: 6px; }
+.templates button { flex: 1 0 auto; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 12px; border-radius: 999px; white-space: nowrap; }
+.templates .ico { font-size: 18px; }
+/* v3.2: "don't open until Christmas" cover */
+.gift-inner .lock { font-family: var(--hand); font-size: 22px; margin: 4px 0 2px; }
+.gift-inner .countdown { font-family: var(--hand); font-size: 34px; color: var(--red); margin: 0 0 6px; letter-spacing: 0.02em; }
+.gift-inner .cover-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
+.gift-inner .lock-date { font-size: 13px; color: var(--ink-soft); margin: 0 0 2px; }
+.toast-btn { margin-left: 10px; padding: 4px 12px; border-radius: 10px; background: #fff; color: var(--green); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

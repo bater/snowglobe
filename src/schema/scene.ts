@@ -5,7 +5,7 @@
  */
 import { z } from 'zod'
 
-// Strip control characters (keep newlines in messages) and trim.
+// Strip control characters (keep newlines in messages) and cap the length.
 const cleanText = (max: number, allowNewlines = false) =>
   z
     .string()
@@ -78,6 +78,10 @@ export const SceneConfig = z.object({
     to: cleanText(40),
     from: cleanText(40),
     message: cleanText(280, true),
+    /** "Don't open until…": a playful lock, not security. Optional so older links stay valid. */
+    openOn: z.enum(['eve', 'day']).optional(),
+    /** Which Christmas the lock is for, stamped when the link is made (so it never re-locks next year). */
+    openYear: z.number().int().min(2025).max(2100).optional(),
   }),
 })
 export type SceneConfig = z.infer<typeof SceneConfig>

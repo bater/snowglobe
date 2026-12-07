@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import EditorPanel from './components/EditorPanel.vue'
 import GreetingCard from './components/GreetingCard.vue'
 import { MusicBox } from './audio/musicBox'
-import { lang, setLang, t, type Lang } from './i18n'
+import { allLangs, lang, setLang, t, type Lang } from './i18n'
 import { defaultConfig, type SceneConfig } from './schema/scene'
 import { SnowglobeRenderer, type Quality } from './scene/renderer'
 import { backupDraft, keepGift, listKept, loadDraft, remix, removeKept, saveDraft, type KeptGift } from './share/library'
 import { loadShare, readShareRef, saveShare } from './share/store'
 import { track } from './analytics'
+import { giftYear, timeLeft, unlockAt } from './gift/lock'
+import { applyTemplate, TEMPLATE_IDS, type TemplateId } from './gift/templates'
 
 type Mode = 'loading' | 'editor' | 'viewer' | 'error'
 
@@ -18,6 +20,9 @@ const tParam = Number(params.get('t'))
 const fixedTime = params.has('t') && Number.isFinite(tParam) ? Math.min(60, Math.max(0, tParam)) : undefined
 const ogMode = params.has('og') // renders the social preview image (see scripts/capture.sh)
 const isTouch = matchMedia('(pointer: coarse)').matches
+const capturing = fixedTime !== undefined || ogMode
+/** Funnel events (GA). Never from capture mode, never with any card text. */
+const event = (name: string, params: Record<string, string> = {}) => !capturing && track(name, params)
 const quality = ref<Quality>((params.get('quality') as Quality) || (localStorage.getItem('snowglobe:quality') as Quality) || (isTouch ? 'performance' : 'high'))
 
 const stage = ref<HTMLDivElement>()
@@ -38,17 +43,40 @@ const showCard = ref(false)
 const kept = ref(false)
 const busy = ref(false)
 const toast = ref('')
-const panelOpen = ref(!isTouch)
+const toastAction = shallowRef<{ label: string; run: () => void } | null>(null)
+const firstVisit = (() => {
+  try {
+    return !localStorage.getItem('snowglobe:draft')
+  } catch {
+    return true
+  }
+})()
+// Phones start with the editor collapsed (globe first), except on a first visit: then the
+// "Who is it for?" templates are the first thing to see.
+const panelOpen = ref(!isTouch || firstVisit)
 const keptList = ref<KeptGift[]>(listKept())
 const showKept = ref(false)
 
 const active = computed(() => (mode.value === 'viewer' ? received.value : config.value))
 
+// "Don't open until Christmas": re-checked every 30 s so the cover unlocks on the stroke of midnight.
+const now = ref(new Date())
+const tick = () => (now.value = new Date())
+const clock = window.setInterval(tick, 30_000)
+// iOS pauses timers in background tabs and can restore a frozen page: re-check the moment it's back.
+const onVisible = () => document.visibilityState === 'visible' && tick()
+const lockedUntil = computed(() => (capturing || !received.value ? null : unlockAt(received.value.greeting.openOn, now.value, received.value.greeting.openYear)))
+const lockDate = computed(() =>
+  lockedUntil.value ? t('lockDate', { date: lockedUntil.value.toLocaleDateString(lang.value, { month: 'long', day: 'numeric' }) }) : '',
+)
+const countdown = computed(() => (lockedUntil.value ? timeLeft(lockedUntil.value, now.value) : null))
+
 let toastTimer = 0
-function say(msg: string) {
+function say(msg: string, action: { label: string; run: () => void } | null = null) {
   toast.value = msg
+  toastAction.value = action
   clearTimeout(toastTimer)
-  toastTimer = window.setTimeout(() => (toast.value = ''), 3200)
+  toastTimer = window.setTimeout(() => ((toast.value = ''), (toastAction.value = null)), action ? 7000 : 3200)
 }
 
 const webglFailed = ref(false)
@@ -76,6 +104,8 @@ onMounted(async () => {
   window.addEventListener('devicemotion', onMotion)
   window.addEventListener('hashchange', onHashChange)
   window.addEventListener('resize', onResize)
+  document.addEventListener('visibilitychange', onVisible)
+  window.addEventListener('pageshow', tick)
 
   const ref_ = readShareRef()
   if (ref_) {
@@ -84,12 +114,16 @@ onMounted(async () => {
       received.value = cfg
       mode.value = 'viewer'
       kept.value = listKept().some((g) => g.url === giftKey())
+      event('gift_view', { locked: lockedUntil.value ? 'yes' : 'no' })
     } else mode.value = 'error'
   } else mode.value = 'editor'
   if (fixedTime !== undefined) opened.value = showCard.value = true
 })
 
 onBeforeUnmount(() => {
+  clearInterval(clock)
+  document.removeEventListener('visibilitychange', onVisible)
+  window.removeEventListener('pageshow', tick)
   window.removeEventListener('devicemotion', onMotion)
   window.removeEventListener('hashchange', onHashChange)
   window.removeEventListener('resize', onResize)
@@ -179,6 +213,9 @@ async function requestMotion() {
 // ── Recipient flow ──
 async function openGift() {
   if (opened.value) return // cover stays clickable during its fade-out
+  tick() // never judge the lock on a stale clock (e.g. the first tap on Christmas morning)
+  if (lockedUntil.value && !preview.value) return
+  if (!preview.value) event('gift_open')
   void requestMotion()
   opened.value = true
   renderer.value?.flyIn()
@@ -196,11 +233,18 @@ function keep() {
   say(t('kept'))
 }
 
-function goEditor(start?: SceneConfig) {
+function goEditor(start?: SceneConfig, source?: string) {
+  if (source) startSource = source
+  if (source === 'send_back') {
+    // After the panel has mounted and slid open (the sheet animates in on phones).
+    void nextTick(() => window.setTimeout(() => document.getElementById('card-section')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 450))
+    panelOpen.value = true
+  }
   music.stop()
   playing.value = false
   if (start) {
     backupDraft(config.value)
+    loadingStart = true
     config.value = start
   }
   received.value = null
@@ -213,7 +257,73 @@ function goEditor(start?: SceneConfig) {
 }
 
 function remixGift() {
-  if (received.value) goEditor(remix(received.value))
+  const gift = received.value
+  if (!gift) return
+  const locked = Boolean(lockedUntil.value)
+  event('send_back', { locked: locked ? 'yes' : 'no' })
+  // A locked gift's globe stays a surprise: reply on your own globe, just addressed back.
+  // Leaving the gift page drops its link from the tab, so keep it in "Received gifts" to come back to.
+  if (locked) {
+    keepGift(giftKey(), gift)
+    keptList.value = listKept()
+    kept.value = true
+  }
+  const reply = locked ? clone(config.value) : remix(gift)
+  reply.greeting = { to: gift.greeting.from, from: gift.greeting.to, message: t('msg_reply') }
+  if (locked) reply.scene.seed = Math.floor(Math.random() * 2 ** 31)
+  goEditor(reply, 'send_back')
+}
+function makeOwn() {
+  event('make_own')
+  goEditor(undefined, 'make_own')
+}
+const sendBackLabel = computed(() =>
+  received.value?.greeting.from ? t('sendBack', { name: received.value.greeting.from }) : t('sendBackAnon'),
+)
+
+// Card shown to a real recipient (not the sender's preview): counted once per visit.
+let cardCounted = false
+watch(showCard, (v) => {
+  if (v && mode.value === 'viewer' && !preview.value && !cardCounted) {
+    cardCounted = true
+    event('card_view')
+  }
+})
+
+// First edit of this visit = someone started making a gift.
+let startCounted = false
+let startSource = 'fresh'
+let loadingStart = false // goEditor(start) swaps the config in; that is not an edit
+watch(
+  config,
+  () => {
+    if (loadingStart) return void (loadingStart = false)
+    if (mode.value !== 'editor' || startCounted) return
+    startCounted = true
+    event('create_start', { source: startSource })
+  },
+  { deep: true },
+)
+
+/** Text the user wrote themselves (not empty, not a default or template starter) is never replaced. */
+const STARTER_MESSAGES = new Set([defaultConfig().greeting.message, ...allLangs('msg_reply'), ...TEMPLATE_IDS.flatMap((id) => allLangs(`msg_${id}`))])
+const STARTER_ENGRAVINGS = new Set([defaultConfig().scene.base.engraving, ...TEMPLATE_IDS.flatMap((id) => allLangs(`eng_${id}`))])
+
+function pickTemplate(id: TemplateId) {
+  const before = clone(config.value)
+  backupDraft(before)
+  startSource = startCounted ? startSource : 'template'
+  const msg = before.greeting.message.trim()
+  const next = applyTemplate(
+    before,
+    id,
+    { message: msg && !STARTER_MESSAGES.has(msg) ? before.greeting.message : t(`msg_${id}`), engraving: t(`eng_${id}`) },
+    Math.floor(Math.random() * 2 ** 31),
+  )
+  if (!STARTER_ENGRAVINGS.has(before.scene.base.engraving)) next.scene.base.engraving = before.scene.base.engraving
+  config.value = next
+  event('template_pick', { template: id })
+  say(t('tplApplied'), { label: '↶ ' + t('undo'), run: () => (config.value = before) })
 }
 
 function openKept(g: KeptGift) {
@@ -231,7 +341,10 @@ function dropKept(g: KeptGift) {
 
 // ── Sender flow ──
 function startPreview() {
-  received.value = clone(config.value)
+  event('preview')
+  const gift = clone(config.value)
+  if (gift.greeting.openOn) gift.greeting.openYear = giftYear(new Date())
+  received.value = gift
   preview.value = true
   opened.value = false
   showCard.value = false
@@ -240,25 +353,51 @@ function startPreview() {
   mode.value = 'viewer'
 }
 
-async function share() {
+function focusFromField() {
+  panelOpen.value = true
+  void nextTick(() =>
+    window.setTimeout(() => {
+      document.getElementById('card-section')?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+      document.getElementById('from-input')?.focus({ preventScroll: true })
+    }, 450),
+  )
+}
+
+let nudged = false
+async function share(force = false) {
+  // "Make one back for {name}" needs a name: nudge once, never block.
+  if (!force && !nudged && !config.value.greeting.from.trim()) {
+    nudged = true
+    focusFromField()
+    say(t('fromNudge'), { label: t('sendAnyway'), run: () => void share(true) })
+    return
+  }
   busy.value = true
   try {
-    const url = await saveShare(clone(config.value))
+    const gift = clone(config.value)
+    const year = giftYear(new Date())
+    // From Dec 26 a lock would be for next Christmas (a year's wait): send it unlocked instead.
+    if (gift.greeting.openOn && year === new Date().getFullYear()) gift.greeting.openYear = year
+    else {
+      delete gift.greeting.openOn
+      delete gift.greeting.openYear
+    }
+    const url = await saveShare(gift)
     lastLink.value = url // always visible, even if share/clipboard is unavailable (in-app browsers)
     const shareData = { title: 'Snowglobe Studio', text: t('giftFor'), url }
     try {
       if (isTouch && navigator.share) {
         await navigator.share(shareData)
-        track('share', { method: 'native_share' })
+        event('share', { method: 'native_share', source: startSource })
       } else {
         await navigator.clipboard.writeText(url)
-        track('share', { method: 'copy_link' })
+        event('share', { method: 'copy_link', source: startSource })
         say(t('linkReady'))
       }
     } catch (e) {
       if ((e as Error)?.name !== 'AbortError') {
-        // Link is still shown on screen for manual copying.
-        track('share', { method: 'manual_copy' })
+        // Sharing/copying failed; the link is shown on screen to copy by hand (not a confirmed share).
+        event('share', { method: 'link_shown', source: startSource })
         say(t('copyManually'))
       }
     }
@@ -313,9 +452,10 @@ const giftTitle = computed(() =>
         :busy="busy"
         :last-link="lastLink"
         @toggle="panelOpen = !panelOpen"
-        @share="share"
+        @share="share()"
         @preview="startPreview"
         @copy-json="copyJson"
+        @template="pickTemplate"
       />
     </template>
 
@@ -328,8 +468,23 @@ const giftTitle = computed(() =>
           <div class="bow">🎀</div>
           <h1>{{ giftTitle }}</h1>
           <p v-if="received?.greeting.from" class="from">{{ t('fromLabel', { name: received.greeting.from }) }}</p>
-          <button class="primary big" @click.stop="openGift">{{ t('openGift') }}</button>
-          <p class="hint">🔊 {{ t('tapHint') }}</p>
+          <template v-if="lockedUntil && countdown">
+            <p class="lock">🔒 {{ received?.greeting.openOn === 'eve' ? t('lockedEve') : t('lockedDay') }}</p>
+            <p class="lock-date">{{ lockDate }}</p>
+            <p class="countdown">{{ t('countdown', { d: String(countdown.d), h: String(countdown.h), m: String(countdown.m) }) }}</p>
+            <p class="hint">{{ t('lockHint') }}</p>
+            <div class="cover-actions">
+              <button v-if="preview" class="primary" @click.stop="openGift">👀 {{ t('peek') }}</button>
+              <template v-else>
+                <button class="primary" @click.stop="remixGift">💌 {{ sendBackLabel }}</button>
+                <button :disabled="kept" @click.stop="keep">{{ kept ? '✓ ' + t('kept') : '♡ ' + t('keep') }}</button>
+              </template>
+            </div>
+          </template>
+          <template v-else>
+            <button class="primary big" @click.stop="openGift">{{ t('openGift') }}</button>
+            <p class="hint">🔊 {{ t('tapHint') }}</p>
+          </template>
         </div>
       </div>
     </transition>
@@ -343,9 +498,9 @@ const giftTitle = computed(() =>
         <button class="primary" @click="goEditor()">← {{ t('backToEditor') }}</button>
       </template>
       <template v-else>
-        <button class="primary" @click="remixGift">✨ {{ t('remix') }}</button>
+        <button class="primary" @click="remixGift">💌 {{ sendBackLabel }}</button>
         <button :disabled="kept" @click="keep">{{ kept ? '✓ ' + t('kept') : '♡ ' + t('keep') }}</button>
-        <button @click="goEditor()">{{ t('makeOwn') }}</button>
+        <button @click="makeOwn">{{ t('makeOwn') }}</button>
       </template>
     </div>
 
@@ -386,7 +541,7 @@ const giftTitle = computed(() =>
             <span>🎁 {{ g.from || '—' }} <small>{{ new Date(g.savedAt).toLocaleDateString() }}</small></span>
             <span>
               <button @click="openKept(g)">{{ t('open') }}</button>
-              <button @click="goEditor(remix(clone(g.config))); showKept = false">✨</button>
+              <button v-if="!unlockAt(g.config.greeting.openOn, now, g.config.greeting.openYear)" @click="goEditor(remix(clone(g.config))); showKept = false">✨</button>
               <button @click="dropKept(g)">✕</button>
             </span>
           </li>
@@ -395,6 +550,11 @@ const giftTitle = computed(() =>
       </div>
     </div>
 
-    <transition name="fade"><div v-if="toast" class="toast">{{ toast }}</div></transition>
+    <transition name="fade">
+      <div v-if="toast" class="toast" role="status">
+        {{ toast }}
+        <button v-if="toastAction" class="toast-btn" @click="toastAction.run(); toast = ''; toastAction = null">{{ toastAction.label }}</button>
+      </div>
+    </transition>
   </div>
 </template>

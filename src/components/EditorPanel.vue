@@ -4,11 +4,12 @@ import { TRACKS } from '../audio/tracks'
 import { t } from '../i18n'
 import { CAPACITY, type Accessory, type AccessoryType, type SceneConfig } from '../schema/scene'
 import type { Quality } from '../scene/renderer'
+import { TEMPLATE_ICONS, TEMPLATE_IDS, type TemplateId } from '../gift/templates'
 
 const cfg = defineModel<SceneConfig>({ required: true })
 const quality = defineModel<Quality>('quality', { required: true })
 defineProps<{ open: boolean; busy: boolean; lastLink: string }>()
-defineEmits<{ toggle: []; share: []; preview: []; copyJson: [] }>()
+defineEmits<{ toggle: []; share: []; preview: []; copyJson: []; template: [id: TemplateId] }>()
 
 const DEFAULTS: Record<AccessoryType, Accessory> = {
   'christmas-tree': { type: 'christmas-tree', variant: 'classic' },
@@ -72,6 +73,9 @@ const EXCLUSIVE: Partial<Record<AccessoryType, AccessoryType>> = { train: 'sleig
 const train = computed(() => acc.value.find((a) => a.type === 'train') as Extract<Accessory, { type: 'train' }> | undefined)
 const sleigh = computed(() => acc.value.find((a) => a.type === 'sleigh') as Extract<Accessory, { type: 'sleigh' }> | undefined)
 
+// "Open on Christmas" only makes sense before Christmas; from Dec 26 it would mean a year's wait.
+const lockSeason = new Date() < new Date(new Date().getFullYear(), 11, 26)
+
 const reshuffle = () => (cfg.value.scene.seed = Math.floor(Math.random() * 2 ** 31))
 </script>
 
@@ -83,12 +87,21 @@ const reshuffle = () => (cfg.value.scene.seed = Math.floor(Math.random() * 2 ** 
     </button>
     <div class="panel-body">
       <section>
+        <h3>{{ t('quickStart') }}</h3>
+        <div class="templates">
+          <button v-for="id in TEMPLATE_IDS" :key="id" @click="$emit('template', id)">
+            <span class="ico">{{ TEMPLATE_ICONS[id] }}</span>{{ t(`tpl_${id}`) }}
+          </button>
+        </div>
+      </section>
+
+      <section>
         <h3>{{ t('globe') }}</h3>
         <div class="seg">
           <button
             v-for="s in ['small', 'medium', 'large'] as const"
             :key="s"
-            :class="{ on: cfg.scene.globe.size === s }"
+            :class="{ on: cfg.scene.globe.size === s }" :aria-pressed="cfg.scene.globe.size === s"
             :disabled="acc.length > CAPACITY[s]"
             :title="acc.length > CAPACITY[s] ? t('sizeFull') : ''"
             @click="cfg.scene.globe.size = s"
@@ -97,8 +110,8 @@ const reshuffle = () => (cfg.value.scene.seed = Math.floor(Math.random() * 2 ** 
           </button>
         </div>
         <div class="seg">
-          <button :class="{ on: cfg.scene.environment.lighting === 'day' }" @click="cfg.scene.environment.lighting = 'day'">☀︎ {{ t('day') }}</button>
-          <button :class="{ on: cfg.scene.environment.lighting === 'winter-night' }" @click="cfg.scene.environment.lighting = 'winter-night'">☾ {{ t('night') }}</button>
+          <button :class="{ on: cfg.scene.environment.lighting === 'day' }" :aria-pressed="cfg.scene.environment.lighting === 'day'" @click="cfg.scene.environment.lighting = 'day'">☀︎ {{ t('day') }}</button>
+          <button :class="{ on: cfg.scene.environment.lighting === 'winter-night' }" :aria-pressed="cfg.scene.environment.lighting === 'winter-night'" @click="cfg.scene.environment.lighting = 'winter-night'">☾ {{ t('night') }}</button>
         </div>
         <label class="row">
           <span>{{ t('snow') }}</span>
@@ -109,7 +122,7 @@ const reshuffle = () => (cfg.value.scene.seed = Math.floor(Math.random() * 2 ** 
           <button
             v-for="v in ['soft', 'crystal', 'glitter'] as const"
             :key="v"
-            :class="{ on: (cfg.scene.environment.snowStyle ?? 'soft') === v }"
+            :class="{ on: (cfg.scene.environment.snowStyle ?? 'soft') === v }" :aria-pressed="(cfg.scene.environment.snowStyle ?? 'soft') === v"
             @click="cfg.scene.environment.snowStyle = v"
           >{{ { soft: '•', crystal: '❄︎', glitter: '✦' }[v] }} {{ t(`snow_${v}`) }}</button>
         </div>
@@ -118,7 +131,7 @@ const reshuffle = () => (cfg.value.scene.seed = Math.floor(Math.random() * 2 ** 
       <section>
         <h3>{{ t('base') }}</h3>
         <div class="swatches">
-          <button v-for="b in ['wood', 'red', 'gold'] as const" :key="b" :class="['sw', b, { on: cfg.scene.base.style === b }]" :title="t(b)" @click="cfg.scene.base.style = b">
+          <button v-for="b in ['wood', 'red', 'gold'] as const" :key="b" :class="['sw', b, { on: cfg.scene.base.style === b }]" :aria-pressed="cfg.scene.base.style === b" :title="t(b)" @click="cfg.scene.base.style = b">
             <i /> {{ t(b) }}
           </button>
         </div>
@@ -138,6 +151,7 @@ const reshuffle = () => (cfg.value.scene.seed = Math.floor(Math.random() * 2 ** 
             v-for="it in items"
             :key="it.type"
             :class="{ on: has(it.type), blocked: full && !has(it.type) && !swaps(it.type) }"
+            :aria-pressed="has(it.type)"
             @click="toggle(it.type)"
           >
             <span class="ico">{{ it.icon }}</span>{{ it.label() }}
@@ -145,12 +159,12 @@ const reshuffle = () => (cfg.value.scene.seed = Math.floor(Math.random() * 2 ** 
         </div>
         <p v-if="capHint" class="cap-hint">🧺 {{ t('capHint', { n: String(cap) }) }}</p>
         <div v-if="tree" class="seg small">
-          <button v-for="v in ['classic', 'snowy', 'pine'] as const" :key="v" :class="{ on: tree.variant === v }" @click="tree.variant = v">{{ t(v) }}</button>
+          <button v-for="v in ['classic', 'snowy', 'pine'] as const" :key="v" :class="{ on: tree.variant === v }" :aria-pressed="tree.variant === v" @click="tree.variant = v">{{ t(v) }}</button>
         </div>
         <template v-if="train">
           <div class="seg small">
-            <button :class="{ on: train.variant === 'steam-red' }" @click="train.variant = 'steam-red'">🔴 Red</button>
-            <button :class="{ on: train.variant === 'steam-green' }" @click="train.variant = 'steam-green'">🟢 Green</button>
+            <button :class="{ on: train.variant === 'steam-red' }" :aria-pressed="train.variant === 'steam-red'" @click="train.variant = 'steam-red'">🔴 Red</button>
+            <button :class="{ on: train.variant === 'steam-green' }" :aria-pressed="train.variant === 'steam-green'" @click="train.variant = 'steam-green'">🟢 Green</button>
           </div>
           <label class="row">
             <span>{{ t('trainSpeed') }}</span>
@@ -177,16 +191,27 @@ const reshuffle = () => (cfg.value.scene.seed = Math.floor(Math.random() * 2 ** 
         </label>
       </section>
 
-      <section>
+      <section id="card-section">
         <h3>{{ t('greeting') }}</h3>
         <div class="two">
           <label class="field"><span>{{ t('to') }}</span><input v-model="cfg.greeting.to" maxlength="40" /></label>
-          <label class="field"><span>{{ t('from') }}</span><input v-model="cfg.greeting.from" maxlength="40" /></label>
+          <label class="field"><span>{{ t('from') }}</span><input id="from-input" v-model="cfg.greeting.from" maxlength="40" /></label>
         </div>
         <label class="field">
           <span>{{ t('message') }} <small>{{ cfg.greeting.message.length }}/280</small></span>
           <textarea v-model="cfg.greeting.message" maxlength="280" rows="3" />
         </label>
+        <div v-if="lockSeason" class="field" role="group" aria-labelledby="open-on-label">
+          <span id="open-on-label">🔒 {{ t('openOn') }}</span>
+          <div class="seg small">
+            <button
+              v-for="o in [undefined, 'eve', 'day'] as const"
+              :key="o ?? 'any'"
+              :class="{ on: cfg.greeting.openOn === o }" :aria-pressed="cfg.greeting.openOn === o"
+              @click="cfg.greeting.openOn = o"
+            >{{ t(o === 'eve' ? 'openEve' : o === 'day' ? 'openDay' : 'openAny') }}</button>
+          </div>
+        </div>
       </section>
 
       <section class="actions">
@@ -199,8 +224,8 @@ const reshuffle = () => (cfg.value.scene.seed = Math.floor(Math.random() * 2 ** 
         <label class="row">
           <span>{{ t('quality') }}</span>
           <div class="seg small grow">
-            <button :class="{ on: quality === 'high' }" @click="quality = 'high'">{{ t('high') }}</button>
-            <button :class="{ on: quality === 'performance' }" @click="quality = 'performance'">{{ t('performance') }}</button>
+            <button :class="{ on: quality === 'high' }" :aria-pressed="quality === 'high'" @click="quality = 'high'">{{ t('high') }}</button>
+            <button :class="{ on: quality === 'performance' }" :aria-pressed="quality === 'performance'" @click="quality = 'performance'">{{ t('performance') }}</button>
           </div>
         </label>
       </section>
